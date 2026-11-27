@@ -215,6 +215,20 @@ describe('serviceSnapshotLine', () => {
       }),
     ).toBe('slack: asleep · unread 0/0 · CRASHED');
   });
+
+  // a view whose first load never committed read "asleep" (WhatsApp, 2026-11-27)
+  it('tells a live view with nothing loaded from an asleep one', () => {
+    expect(
+      serviceSnapshotLine({
+        id: 'whatsapp',
+        page: '',
+        unread: { direct: 0, indirect: 0 },
+        stale: false,
+        crashed: false,
+        muted: false,
+      }),
+    ).toBe('whatsapp: live · nothing loaded · unread 0/0');
+  });
 });
 
 describe('formatReport', () => {

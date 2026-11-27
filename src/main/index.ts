@@ -47,6 +47,7 @@ import { reminderSound } from './lib/pin-reminder-rules';
 import { muteToggleResult, quietWindowFor } from './lib/quiet-hours-rules';
 import { resolveStartupSurface } from './lib/startup-surface';
 import { chromeUserAgent } from './lib/ua';
+import { wakeTimeoutOutcome } from './lib/waking-rules';
 import { LoadingOverlay } from './loading-overlay';
 import { LockController, LockStore } from './lock';
 import { buildAppMenu } from './menu';
@@ -280,12 +281,16 @@ app
       },
       note: (line) => diag.note('downloads', line),
     });
-    // views is assembled below; a wake cannot time out before it exists. A
-    // load still pending when the cover gives up leaves no other trace: no
-    // failure, no ready poll (WhatsApp, 2026-11-13)
+    // views and resilience are assembled below; a wake cannot time out before
+    // they exist. A load still pending when the cover gives up leaves no other
+    // trace: no failure, no ready poll (WhatsApp, 2026-11-13)
     const waking = new WakingTracker(state, undefined, (id) => {
-      if (!views.loadingMainFrame(id)) return;
-      diag.note('view', withPage(`${id} still loading after 10s`, views.pageUrl(id)), id);
+      const url = views.pageUrl(id);
+      const outcome = wakeTimeoutOutcome(views.loadingMainFrame(id), url);
+      if (outcome === 'stalled') resilience?.onLoadFailed(id, 'nothing loaded in 10s');
+      else if (outcome === 'slow') {
+        diag.note('view', withPage(`${id} still loading after 10s`, url), id);
+      }
     });
     // banners a previous run left behind have no handler in this process, so
     // a click on one could only bring the window forward

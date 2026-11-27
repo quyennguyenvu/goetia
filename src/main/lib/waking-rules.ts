@@ -18,3 +18,16 @@ export function endsWake(event: WakeEnd, meta: ServiceMeta): boolean {
   if (event === 'load-finished') return !meta.waitForReady;
   return true;
 }
+
+/** What a wake that ran out its timeout left behind. `url` is the view's
+ *  committed URL: '' while no response has arrived, null with no view.
+ *  A load with nothing committed never fails on its own and nothing else
+ *  retries it, so it is treated as a failed load (WhatsApp at boot,
+ *  2026-11-27); one that committed is only slow, and is left to finish. */
+export function wakeTimeoutOutcome(
+  loadingMainFrame: boolean,
+  url: string | null,
+): 'stalled' | 'slow' | null {
+  if (!loadingMainFrame) return null;
+  return url === '' ? 'stalled' : 'slow';
+}

@@ -102,7 +102,8 @@ export function settingsSummary(s: Settings): string {
 }
 
 /** One enabled service's state at copy time. `page` null means the view is
- *  not alive (hibernated, or never created). */
+ *  not alive (hibernated, or never created); '' means it is alive with
+ *  nothing committed yet. */
 export function serviceSnapshotLine(s: {
   id: ServiceId;
   page: string | null;
@@ -111,7 +112,9 @@ export function serviceSnapshotLine(s: {
   crashed: boolean;
   muted: boolean;
 }): string {
-  const parts = [s.page ? `live · ${pageLabel(s.page)}` : 'asleep'];
+  const parts = [
+    s.page === null ? 'asleep' : s.page ? `live · ${pageLabel(s.page)}` : 'live · nothing loaded',
+  ];
   parts.push(`unread ${s.unread.direct}/${s.unread.indirect}`);
   if (s.stale) parts.push('STALE');
   if (s.crashed) parts.push('CRASHED');

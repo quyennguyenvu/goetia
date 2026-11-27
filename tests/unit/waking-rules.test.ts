@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsWake, type WakeEnd } from '../../src/main/lib/waking-rules';
+import { endsWake, type WakeEnd, wakeTimeoutOutcome } from '../../src/main/lib/waking-rules';
 import type { ServiceMeta } from '../../src/shared/types';
 
 function meta(waitForReady?: true): ServiceMeta {
@@ -24,5 +24,18 @@ describe('endsWake', () => {
       expect(endsWake(e, meta(true))).toBe(true);
       expect(endsWake(e, meta())).toBe(true);
     }
+  });
+});
+
+describe('wakeTimeoutOutcome', () => {
+  it('a load with nothing committed is stalled, a committed one is slow', () => {
+    expect(wakeTimeoutOutcome(true, '')).toBe('stalled');
+    expect(wakeTimeoutOutcome(true, 'https://web.whatsapp.com/')).toBe('slow');
+  });
+
+  it('a settled load or a gone view leaves nothing to do', () => {
+    expect(wakeTimeoutOutcome(false, '')).toBeNull();
+    expect(wakeTimeoutOutcome(false, 'https://web.whatsapp.com/')).toBeNull();
+    expect(wakeTimeoutOutcome(false, null)).toBeNull();
   });
 });

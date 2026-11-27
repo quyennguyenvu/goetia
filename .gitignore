@@ -2,8 +2,12 @@ node_modules/
 out/
 dist/
 *.local
-.DS_Store
 test-results/
+
+# IDE
+.idea
+.vscode
+.DS_Store
 
 # knowledge graph
 # Tracks local API token spend (never commit)
