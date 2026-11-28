@@ -66,6 +66,7 @@ import {
   keepLocalFolder,
   parseBackup,
 } from './lib/settings-backup';
+import { STALE_NOTE_AFTER_MS, StaleNotes } from './lib/stale-notes';
 import { type TileMenuAction, tileMenuItems } from './lib/tile-menu';
 import { releaseUrl } from './lib/update-check';
 import type { LockController } from './lock';
@@ -434,7 +435,12 @@ function validUntil(until: unknown): number {
   return typeof until === 'number' && Number.isFinite(until) && until > Date.now() ? until : 0;
 }
 
-export function registerIpcHandlers(ctx: AppContext, router: NotificationRouter): void {
+/** Registers every channel; the returned dispose clears what the handlers
+ *  left pending, at quit. */
+export function registerIpcHandlers(
+  ctx: AppContext,
+  router: NotificationRouter,
+): { dispose(): void } {
   const on = register(ctx);
   const onInvoke = registerInvoke(ctx);
   on('service:activate', ({ serviceId }) => activateService(ctx, serviceId));
@@ -576,13 +582,23 @@ export function registerIpcHandlers(ctx: AppContext, router: NotificationRouter)
     return { ok: true, path: parsed.path };
   });
   // stale on/off is a diagnostics line only on the transition: a count
-  // arrives every ~2s per service and must never be a line per tick
+  // arrives every ~2s per service and must never be a line per tick — and
+  // only for a spell that lasts (StaleNotes)
+  const staleNotes = new StaleNotes(
+    (id, line) => ctx.diag.note('recipe', line, id),
+    (id) => ctx.state.runtime(id).stale && ctx.views.has(id),
+  );
   const noteRecipe = (serviceId: ServiceId, nowStale: boolean, reason?: unknown) => {
     const t = recipeTransition(ctx.state.runtime(serviceId).stale, nowStale);
     if (!t) return;
-    const why = t === 'stale' ? sanitizeDetail(reason) : '';
-    const line = why ? `${serviceId} stale: ${why}` : `${serviceId} ${t}`;
-    ctx.diag.note('recipe', withPage(line, ctx.views.pageUrl(serviceId)), serviceId);
+    const page = ctx.views.pageUrl(serviceId);
+    if (t === 'recovered') {
+      staleNotes.recovered(serviceId, withPage(`${serviceId} recovered`, page));
+      return;
+    }
+    const why = sanitizeDetail(reason);
+    const lasted = `${serviceId} stale for ${STALE_NOTE_AFTER_MS / 1000}s`;
+    staleNotes.stale(serviceId, withPage(why ? `${lasted}: ${why}` : lasted, page));
   };
   on('service:readyTimeout', ({ serviceId }) => {
     ctx.diag.note(
@@ -853,4 +869,5 @@ export function registerIpcHandlers(ctx: AppContext, router: NotificationRouter)
     const url = releaseUrl(version);
     if (isSafeExternalUrl(url)) shell.openExternal(url);
   });
+  return { dispose: () => staleNotes.dispose() };
 }

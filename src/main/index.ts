@@ -768,7 +768,7 @@ app
     };
     hibernation = new HibernationController(ctx);
     resilience = new ResilienceManager(ctx);
-    registerIpcHandlers(ctx, new NotificationRouter(ctx));
+    const ipc = registerIpcHandlers(ctx, new NotificationRouter(ctx));
     hibernation.start();
     // a banner that can no longer open its chat is not kept past an hour
     const deadBanners = setInterval(() => {
@@ -790,6 +790,7 @@ app
     // dev and e2e runs must not touch the network; a manual check still works
     if (app.isPackaged) updates.start();
     app.on('before-quit', () => {
+      ipc.dispose();
       updates.dispose();
       quiet.dispose();
       muteTimer.dispose();

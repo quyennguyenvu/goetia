@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CALLS_CHECK_INTERVAL_MS,
   CALLS_EXPIRY_SLACK_MS,
+  CALLS_UNREADABLE_READS,
   callsStateOf,
+  callsStateSettles,
   callsTransition,
   nextCheckDelay,
   parseCallsBlocked,
@@ -78,5 +80,17 @@ describe('nextCheckDelay', () => {
   it('lands just after a timed block that ends before the interval', () => {
     expect(nextCheckDelay(NOW + 60_000, NOW)).toBe(60_000 + CALLS_EXPIRY_SLACK_MS);
     expect(nextCheckDelay(NOW + 2 * CALLS_CHECK_INTERVAL_MS, NOW)).toBe(CALLS_CHECK_INTERVAL_MS);
+  });
+});
+
+describe('callsStateSettles', () => {
+  it('moves to unreadable only after CALLS_UNREADABLE_READS in a row', () => {
+    expect(callsStateSettles('unreadable', 1)).toBe(false);
+    expect(callsStateSettles('unreadable', CALLS_UNREADABLE_READS)).toBe(true);
+  });
+
+  it('moves to off or on on the first read', () => {
+    expect(callsStateSettles('off', 0)).toBe(true);
+    expect(callsStateSettles('on', 0)).toBe(true);
   });
 });

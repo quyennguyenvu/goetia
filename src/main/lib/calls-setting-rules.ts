@@ -32,6 +32,17 @@ export function callsStateOf(until: number | null): CallsState {
   return until === 0 ? 'on' : 'off';
 }
 
+/** Unreadable reads in a row before the state moves to unreadable: one alone
+ *  is a blip — the page navigating, facebook's module not loaded yet — and
+ *  it came and went about once a launch, never followed by anything
+ *  (2026-10/11). Off and on still land on the first read. */
+export const CALLS_UNREADABLE_READS = 2;
+
+/** Whether this read moves the recorded state (and so may earn a line). */
+export function callsStateSettles(next: CallsState, unreadableReads: number): boolean {
+  return next !== 'unreadable' || unreadableReads >= CALLS_UNREADABLE_READS;
+}
+
 /** The Diagnostics line a change earns: the way into off or into unreadable
  *  only — a recovery is a success, and a success is not evidence. */
 export function callsTransition(prev: CallsState, next: CallsState): string | null {

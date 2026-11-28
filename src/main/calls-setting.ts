@@ -6,6 +6,7 @@ import {
   CALLS_TURN_ON_TIMEOUT_MS,
   type CallsState,
   callsStateOf,
+  callsStateSettles,
   callsTransition,
   nextCheckDelay,
   parseCallsBlocked,
@@ -26,6 +27,8 @@ export interface CallsSettingDeps {
 
 interface Watch {
   state: CallsState;
+  /** unreadable reads in a row, see CALLS_UNREADABLE_READS */
+  unreadable: number;
   until: number;
   timer: ReturnType<typeof setTimeout> | null;
   /** page calls run one at a time, in order */
@@ -55,6 +58,7 @@ export class CallsSettingWatcher {
     if (!w) {
       const fresh: Watch = {
         state: 'unset',
+        unreadable: 0,
         until: 0,
         timer: null,
         queue: Promise.resolve(),
@@ -160,9 +164,12 @@ export class CallsSettingWatcher {
 
   private apply(id: ServiceId, w: Watch, until: number | null): void {
     const next = callsStateOf(until);
-    const line = callsTransition(w.state, next);
-    if (line) this.deps.note(id, `${id}: ${line}`);
-    w.state = next;
+    w.unreadable = next === 'unreadable' ? w.unreadable + 1 : 0;
+    if (callsStateSettles(next, w.unreadable)) {
+      const line = callsTransition(w.state, next);
+      if (line) this.deps.note(id, `${id}: ${line}`);
+      w.state = next;
+    }
     w.until = until ?? 0;
     this.deps.publish(id, w.until);
   }

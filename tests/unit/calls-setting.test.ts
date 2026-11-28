@@ -83,10 +83,29 @@ describe('CallsSettingWatcher', () => {
   it('treats a page that never answers as unreadable', async () => {
     const h = harness();
     h.reply(() => new Promise(() => {}));
+    h.reply(() => new Promise(() => {}));
     h.watcher.noteReady('messenger');
     await vi.advanceTimersByTimeAsync(CALLS_CHECK_TIMEOUT_MS);
     expect(h.published).toEqual([0]);
+    // one unreadable read alone is a blip; the second in a row earns the line
+    expect(h.notes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(CALLS_CHECK_INTERVAL_MS + CALLS_CHECK_TIMEOUT_MS);
+    expect(h.published).toEqual([0, 0]);
     expect(h.notes).toEqual([UNREADABLE]);
+  });
+
+  // "can't read" came and went about once a launch, never followed by anything
+  it('lets a lone unreadable read between two offs pass without a line', async () => {
+    const h = harness();
+    h.reply(() => Promise.resolve(-1));
+    h.reply(() => Promise.resolve(null));
+    h.reply(() => Promise.resolve(-1));
+    h.watcher.noteReady('messenger');
+    await flush();
+    await vi.advanceTimersByTimeAsync(CALLS_CHECK_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(CALLS_CHECK_INTERVAL_MS);
+    expect(h.calls).toHaveLength(3);
+    expect(h.notes).toEqual([OFF]);
   });
 
   it('skips a round while the page is mid-navigation', async () => {
