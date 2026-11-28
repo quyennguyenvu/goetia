@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { startReadyPoll, visiblyPresent } from '../../src/preload/recipes/ready';
+import {
+  READY_POLL_MAX_ATTEMPTS,
+  startReadyPoll,
+  visiblyPresent,
+} from '../../src/preload/recipes/ready';
 import type { Recipe } from '../../src/preload/recipes/types';
 
 function fakeTimers() {
@@ -64,7 +68,7 @@ describe('startReadyPoll', () => {
       t.clearIntervalFn,
       gaveUp,
     );
-    for (let i = 0; i < 100; i++) t.ticks[0]();
+    for (let i = 0; i < READY_POLL_MAX_ATTEMPTS + 10; i++) t.ticks[0]();
     expect(gaveUp).toHaveBeenCalledTimes(1);
     expect(t.cleared).toHaveLength(1);
 
@@ -78,7 +82,7 @@ describe('startReadyPoll', () => {
       ok.clearIntervalFn,
       gaveUpOk,
     );
-    for (let i = 0; i < 100; i++) ok.ticks[0]();
+    for (let i = 0; i < READY_POLL_MAX_ATTEMPTS + 10; i++) ok.ticks[0]();
     expect(gaveUpOk).not.toHaveBeenCalled();
   });
 
@@ -93,9 +97,36 @@ describe('startReadyPoll', () => {
     const t = fakeTimers();
     const report = vi.fn();
     startReadyPoll(recipe, doc, report, t.setIntervalFn, t.clearIntervalFn);
-    for (let i = 0; i < 60; i++) t.ticks[0]();
+    for (let i = 0; i < READY_POLL_MAX_ATTEMPTS - 1; i++) t.ticks[0]();
+    expect(t.cleared).toHaveLength(0);
+    t.ticks[0]();
     expect(report).not.toHaveBeenCalled();
     expect(t.cleared).toHaveLength(1); // gave up and cleared the interval
+  });
+
+  // Zalo mounts its UI after the 10s cover on a cold launch: a poll that gave
+  // up there never sent service:ready, so its banners never cleared on a zero
+  it('still reports a ready() that matches after the cover, checking once a second', () => {
+    let calls = 0;
+    let ready = false;
+    const recipe: Recipe = {
+      ...base,
+      ready: () => {
+        calls++;
+        return ready;
+      },
+    };
+    const t = fakeTimers();
+    const report = vi.fn();
+    startReadyPoll(recipe, doc, report, t.setIntervalFn, t.clearIntervalFn);
+    for (let i = 0; i < 80; i++) t.ticks[0](); // 20s
+    const atTwenty = calls;
+    for (let i = 0; i < 40; i++) t.ticks[0](); // 10s more
+    expect(calls - atTwenty).toBe(10);
+    ready = true;
+    for (let i = 0; i < 4; i++) t.ticks[0]();
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(t.cleared).toHaveLength(1);
   });
 });
 

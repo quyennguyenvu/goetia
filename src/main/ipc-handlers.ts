@@ -15,7 +15,7 @@ import { normalizeDiagFilter } from '../shared/diag-filter';
 import type { InvokePayload, RendererInvoke, RendererToMain } from '../shared/ipc';
 import { describeAction, type GuardedAction, guardGroupOf, guardOn } from '../shared/lock';
 import { muteExpiry } from '../shared/mute';
-import { serviceById } from '../shared/services';
+import { READY_GIVE_UP_MS, serviceById } from '../shared/services';
 import { isRebindable } from '../shared/shortcuts';
 import { DEFAULT_SETTINGS, type ServiceId, type Settings } from '../shared/types';
 import {
@@ -587,7 +587,10 @@ export function registerIpcHandlers(ctx: AppContext, router: NotificationRouter)
   on('service:readyTimeout', ({ serviceId }) => {
     ctx.diag.note(
       'recipe',
-      withPage(`${serviceId} ready() never matched in 10s`, ctx.views.pageUrl(serviceId)),
+      withPage(
+        `${serviceId} ready() never matched in ${READY_GIVE_UP_MS / 1000}s`,
+        ctx.views.pageUrl(serviceId),
+      ),
       serviceId,
     );
   });

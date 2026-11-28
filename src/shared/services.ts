@@ -1,5 +1,12 @@
 import type { ServiceId, ServiceMeta } from './types';
 
+/** How long a page's ready() is polled before the poll gives up. Well past
+ *  the 10s waking cover, because `service:ready` still matters after it (a
+ *  trusted zero clears banners only from a ready document) and Zalo mounts
+ *  its UI after 10s on a cold launch with its code long loaded (probe,
+ *  2026-11-28). */
+export const READY_GIVE_UP_MS = 60_000;
+
 /** Sorted by display name — the shipped default order, and the order Home's
  *  Unbound list always uses. Keep new entries in name order. */
 export const SERVICES: ServiceMeta[] = [

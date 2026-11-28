@@ -1,10 +1,13 @@
+import { READY_GIVE_UP_MS } from '../../shared/services';
 import type { Recipe } from './types';
 
 export const READY_POLL_INTERVAL_MS = 250;
-/** Give up polling once main's reveal timeout (10s) has surely fired; a
- *  later ready() cannot re-cover the current load, so polling on forever on
- *  a login wall only burns CPU. Buffer a few extra ticks. */
-export const READY_POLL_MAX_ATTEMPTS = Math.ceil(10_000 / READY_POLL_INTERVAL_MS) + 4;
+/** Full rate while main's reveal timeout (10s) may still be pending, plus a
+ *  few ticks; after that one check a second, since only the banner and calls
+ *  bookkeeping is waiting — and a login wall never matches. */
+const FAST_ATTEMPTS = Math.ceil(10_000 / READY_POLL_INTERVAL_MS) + 4;
+const SLOW_EVERY = 1_000 / READY_POLL_INTERVAL_MS;
+export const READY_POLL_MAX_ATTEMPTS = READY_GIVE_UP_MS / READY_POLL_INTERVAL_MS;
 
 /** True when el is the page's topmost content at its center point.
  *  Boot splashes cover the real UI while it renders underneath — a plain
@@ -39,6 +42,8 @@ export function startReadyPoll(
   const timer = setIntervalFn(() => {
     if (stopped) return;
     attempts++;
+    const slow = attempts > FAST_ATTEMPTS && attempts < READY_POLL_MAX_ATTEMPTS;
+    if (slow && attempts % SLOW_EVERY !== 0) return;
     let ok = false;
     try {
       ok = check(doc);
