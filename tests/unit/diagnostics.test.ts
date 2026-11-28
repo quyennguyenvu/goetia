@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  childGoneLine,
   DIAG_CAP,
+  DIAG_SAVE_DELAY_MS,
   Diagnostics,
   formatReport,
   recipeTransition,
@@ -132,6 +134,51 @@ describe('Diagnostics ring', () => {
 });
 
 describe('persistence', () => {
+  // the ring was written only at quit, so a crash lost the whole session
+  it('saves DIAG_SAVE_DELAY_MS after a note, once for a burst', () => {
+    vi.useFakeTimers();
+    try {
+      const saves: number[] = [];
+      const diag = new Diagnostics({
+        now: () => 1,
+        mirror: () => {},
+        save: (entries) => void saves.push(entries.length),
+      });
+      diag.note('view', 'a');
+      diag.note('view', 'b');
+      vi.advanceTimersByTime(DIAG_SAVE_DELAY_MS - 1);
+      expect(saves).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(saves).toEqual([2]);
+      diag.note('view', 'c');
+      vi.advanceTimersByTime(DIAG_SAVE_DELAY_MS);
+      expect(saves).toEqual([2, 3]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('writes on close and schedules nothing after it', () => {
+    vi.useFakeTimers();
+    try {
+      const saves: number[] = [];
+      const diag = new Diagnostics({
+        now: () => 1,
+        mirror: () => {},
+        save: (entries) => void saves.push(entries.length),
+      });
+      diag.note('view', 'a');
+      diag.close();
+      expect(saves).toEqual([1]);
+      diag.note('view', 'b');
+      vi.advanceTimersByTime(DIAG_SAVE_DELAY_MS * 2);
+      expect(saves).toEqual([1]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('flushes the ring through save and restores it through load', () => {
     let disk: unknown;
     const a = new Diagnostics({
@@ -277,5 +324,20 @@ describe('settingsSummary', () => {
         downloads: { ask: true, dir: null },
       }),
     ).toBe('lightSleep=on peekSaver=on autoBanish=on/48h quietHours=off appLock=off downloads=ask');
+  });
+});
+
+describe('childGoneLine', () => {
+  it('names the process, the reason and the exit code', () => {
+    expect(
+      childGoneLine({ type: 'Utility', name: 'Network Service', reason: 'crashed', exitCode: 11 }),
+    ).toBe('Network Service process gone: crashed (exit 11)');
+    expect(childGoneLine({ type: 'GPU', reason: 'oom', exitCode: 0 })).toBe(
+      'GPU process gone: oom (exit 0)',
+    );
+  });
+
+  it('says nothing for a clean exit', () => {
+    expect(childGoneLine({ type: 'Utility', reason: 'clean-exit', exitCode: 0 })).toBeNull();
   });
 });

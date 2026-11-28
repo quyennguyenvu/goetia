@@ -43,6 +43,7 @@ import { learnedUrl, OPEN_REPLY_TIMEOUT_MS, parseOpenReply } from './lib/open-re
 import { permissionAllowed } from './lib/permission-policy';
 import { reloadAllowed } from './lib/reload-guard';
 import { type ShellCommand, shellCommandFor } from './lib/shortcuts';
+import type { RequestStage } from './lib/waking-rules';
 
 const EDIT_LABELS = { cut: 'Cut', copy: 'Copy', paste: 'Paste', selectAll: 'Select All' } as const;
 
@@ -130,6 +131,8 @@ export function toggleDetachedDevTools(wc: WebContents): void {
 export class ServiceViewManager {
   activeId: ServiceId | null = null;
   private views = new Map<ServiceId, WebContentsView>();
+  /** how far each view's pending main-frame load got, for a stall's line */
+  private requestStage = new Map<ServiceId, RequestStage>();
   private layoutScheduled = false;
   private clickHideTimers = new Map<ServiceId, ReturnType<typeof setTimeout>>();
   private lastRefreshAt = new Map<ServiceId, number>();
@@ -194,6 +197,45 @@ export class ServiceViewManager {
    *  the one and cancel the other, so the sleep sweep leaves the view alone. */
   busy(id: ServiceId): boolean {
     return (this.callWindows.get(id)?.size ?? 0) > 0 || this.downloads.hasInflight(id);
+  }
+
+  /** Where a stalled load stopped, for its Diagnostics line. */
+  stallEvidence(id: ServiceId): { request: RequestStage; serviceWorker: boolean } {
+    const ses = session.fromPartition(`persist:${id}`);
+    return {
+      request: this.requestStage.get(id) ?? 'not sent',
+      serviceWorker: Object.keys(ses.serviceWorkers.getAllRunning()).length > 0,
+    };
+  }
+
+  /** Armed only while a main-frame load is pending: even a non-blocking
+   *  listener is a JS hop for every request in the partition. One listener
+   *  slot per event per session, so the partition's popups and call windows
+   *  are told apart by webContents id. */
+  private watchMainRequest(id: ServiceId, wc: WebContents): void {
+    const wcId = wc.id;
+    const mine = (d: { webContentsId?: number; resourceType: string }) =>
+      d.webContentsId === wcId && d.resourceType === 'mainFrame';
+    const web = wc.session.webRequest;
+    this.requestStage.set(id, 'not sent');
+    web.onSendHeaders((d) => {
+      if (mine(d)) this.requestStage.set(id, 'sent');
+    });
+    web.onResponseStarted((d) => {
+      if (mine(d)) this.requestStage.set(id, 'response');
+    });
+    web.onErrorOccurred((d) => {
+      // the load a reload replaced aborts after the new one has started
+      if (mine(d) && d.error !== 'net::ERR_ABORTED') this.requestStage.set(id, `failed ${d.error}`);
+    });
+  }
+
+  private unwatchMainRequest(id: ServiceId): void {
+    if (!this.requestStage.delete(id)) return;
+    const web = session.fromPartition(`persist:${id}`).webRequest;
+    web.onSendHeaders(null);
+    web.onResponseStarted(null);
+    web.onErrorOccurred(null);
   }
 
   /** True while the view's main frame has neither finished nor failed a load. */
@@ -458,6 +500,7 @@ export class ServiceViewManager {
       containNavigation(e, url, isMainFrame),
     );
     wc.on('did-finish-load', () => {
+      this.unwatchMainRequest(id);
       // re-assert: restarts, hibernation wakes, reloads and purges all
       // land here, and the persisted level must survive every one of them
       wc.setZoomLevel(this.zoomLevel(id));
@@ -465,6 +508,7 @@ export class ServiceViewManager {
     });
     wc.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
       if (!isMainFrame || isSameDocument) return;
+      this.watchMainRequest(id, wc);
       this.hooks.onNavigate(id, this.mainLoads.claim(id));
     });
     wc.on('render-process-gone', (_e, d) => {
@@ -472,6 +516,7 @@ export class ServiceViewManager {
       this.hooks.onCrashed(id, `reason=${d.reason} exit=${d.exitCode}`);
     });
     wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
+      if (isMainFrame) this.unwatchMainRequest(id);
       if (isMainFrame && code !== -3) {
         this.hooks.onLoadFailed(id, withPage(`${code} ${desc}`, url));
       }
@@ -889,6 +934,7 @@ export class ServiceViewManager {
     this.win.contentView.removeChildView(view);
     this.lastRefreshAt.delete(id);
     this.mainLoads.forget(id);
+    this.unwatchMainRequest(id);
     this.closeCallWindows(id);
     this.closeIdentityWindows(id);
     this.closeContainedWindow(id);

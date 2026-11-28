@@ -25,7 +25,7 @@ export const ALLOWED_HOSTS: Record<ServiceId, string[]> = {
     'facebook.com',
   ],
   telegram: ['web.telegram.org'],
-  zalo: ['chat.zalo.me', 'id.zalo.me', 'zalo.me'],
+  zalo: ['chat.zalo.me', 'id.zalo.me', 'zalo.me', 'jr.zaloapp.com'],
   whatsapp: ['web.whatsapp.com'],
   discord: ['discord.com', 'discordapp.com', 'canary.discord.com'],
   tiktok: ['www.tiktok.com', 'tiktok.com'],

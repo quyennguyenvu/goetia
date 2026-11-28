@@ -31,3 +31,18 @@ export function wakeTimeoutOutcome(
   if (!loadingMainFrame) return null;
   return url === '' ? 'stalled' : 'slow';
 }
+
+/** How far a pending main-frame load got: 'not sent' never reached the
+ *  network (held before it — a service worker, or the request never left),
+ *  'failed' carries Chromium's own net error name. */
+export type RequestStage = 'not sent' | 'sent' | 'response' | `failed ${string}`;
+
+/** The detail of a stall's failed-load line: where the load stopped, so the
+ *  next report says which layer hung (WhatsApp at boot, 2026-11-27). */
+export function stallDetail(s: {
+  request: RequestStage;
+  serviceWorker: boolean;
+  online: boolean;
+}): string {
+  return `nothing loaded in 10s (request: ${s.request}; service worker: ${s.serviceWorker ? 'running' : 'none'}; online: ${s.online ? 'yes' : 'no'})`;
+}

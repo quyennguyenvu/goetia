@@ -15,6 +15,8 @@ describe('isNavigationAllowed', () => {
     expect(isNavigationAllowed('instagram', 'https://www.facebook.com/login')).toBe(true);
     expect(isNavigationAllowed('slack', 'https://app.slack.com/client')).toBe(true);
     expect(isNavigationAllowed('slack', 'https://slack.com/signin')).toBe(true);
+    // every Zalo sign-in passed through it, contained ([nav] contained:, 2026-10/11)
+    expect(isNavigationAllowed('zalo', 'https://jr.zaloapp.com/jr/syncsession')).toBe(true);
   });
   it('blocks a foreign host', () => {
     expect(isNavigationAllowed('messenger', 'https://evil.example/phish')).toBe(false);

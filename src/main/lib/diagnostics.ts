@@ -60,6 +60,19 @@ export function withPage(line: string, page: string | null): string {
   return page ? `${line} · on ${pageLabel(page)}` : line;
 }
 
+/** The line a Chromium helper process earns when it goes (GPU, network
+ *  service, utility): none for a clean exit. A network service that dies can
+ *  leave a load hanging with no error of its own. */
+export function childGoneLine(d: {
+  type: string;
+  reason: string;
+  exitCode: number;
+  name?: string;
+}): string | null {
+  if (d.reason === 'clean-exit') return null;
+  return `${d.name || d.type} process gone: ${d.reason} (exit ${d.exitCode})`;
+}
+
 /** A detail that crossed IPC from a page (a recipe's thrown message) is
  *  attacker-shaped until re-checked: string only, control characters dropped,
  *  whitespace flattened, clipped. Written without a regex literal so no
@@ -196,12 +209,18 @@ export interface DiagnosticsDeps {
   save?(entries: readonly DiagEntry[]): void;
 }
 
+/** A note is saved this long after it lands, so a crash, a force quit or a
+ *  power loss keeps the session's lines; notes are rare by rule, so the
+ *  writes are too. */
+export const DIAG_SAVE_DELAY_MS = 2_000;
+
 /** The ring. Restored from `load` at construction so a report after a
- *  restart still shows the session before it; written back only on flush()
- *  (before-quit), so a main-process crash loses the current session and
- *  nothing older. */
+ *  restart still shows the session before it; written back
+ *  DIAG_SAVE_DELAY_MS after a note and on close() (before-quit). */
 export class Diagnostics {
   private entries: DiagEntry[];
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private closed = false;
 
   constructor(private deps: DiagnosticsDeps) {
     let raw: unknown;
@@ -220,6 +239,9 @@ export class Diagnostics {
     this.entries.push(entry);
     if (this.entries.length > DIAG_CAP) this.entries.shift();
     this.deps.mirror(`[${tag}] ${clipped}`);
+    if (this.deps.save && !this.closed && this.saveTimer === undefined) {
+      this.saveTimer = setTimeout(() => this.flush(), DIAG_SAVE_DELAY_MS);
+    }
   }
 
   /** newest first */
@@ -239,10 +261,18 @@ export class Diagnostics {
   }
 
   flush(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
     try {
       this.deps.save?.(this.entries);
     } catch {
-      // a failed write on the way out is not worth a dialog
+      // a failed write is not worth a dialog; the next note tries again
     }
+  }
+
+  /** The last write, at quit: nothing is scheduled after it. */
+  close(): void {
+    this.closed = true;
+    this.flush();
   }
 }

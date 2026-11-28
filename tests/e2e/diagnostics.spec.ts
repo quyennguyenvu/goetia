@@ -116,3 +116,38 @@ test('diagnostics: empty state, then a row and a pasteable report', async () => 
 
   await app.close();
 });
+
+// the ring used to be written only at quit, so a crash or a force quit lost
+// the very session a report was wanted for
+test('diagnostics: a killed run keeps its lines and the next run says so', async () => {
+  const profile = makeProfile();
+  const killed = await launch(profile, true);
+  // a helper process dying is recorded too (a real crash cannot be provoked here)
+  await killed.app.evaluate(({ app }) => {
+    app.emit(
+      'child-process-gone',
+      {},
+      { type: 'Utility', name: 'Network Service', reason: 'crashed', exitCode: 11 },
+    );
+  });
+  // the hook's line lands 1.5s after boot and is saved DIAG_SAVE_DELAY_MS later
+  await killed.win.waitForTimeout(4_500);
+  killed.app.process().kill('SIGKILL');
+  await killed.app.waitForEvent('close');
+
+  const { app, win } = await launch(profile, false);
+  const rows = win.getByTestId('diag-row');
+  await expect(rows.filter({ hasText: '[recipe] zalo stale' })).toHaveCount(1);
+  await expect(
+    rows.filter({ hasText: '[app] Network Service process gone: crashed (exit 11)' }),
+  ).toHaveCount(1);
+  await expect(rows.filter({ hasText: '[app] previous run did not quit cleanly' })).toHaveCount(1);
+  await app.close();
+
+  // a clean quit leaves nothing for the next boot to report
+  const again = await launch(profile, false);
+  await expect(
+    again.win.getByTestId('diag-row').filter({ hasText: 'previous run did not quit cleanly' }),
+  ).toHaveCount(1);
+  await again.app.close();
+});

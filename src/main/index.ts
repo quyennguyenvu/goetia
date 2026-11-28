@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   app,
@@ -38,7 +38,7 @@ import { ActivityLog } from './lib/activity-log';
 import { DEAD_SWEEP_MS, isDeadBanner } from './lib/banner-clear-rules';
 import { biometric, hasTouchId } from './lib/biometrics';
 import { coalesce } from './lib/coalesce';
-import { Diagnostics, withPage } from './lib/diagnostics';
+import { childGoneLine, Diagnostics, withPage } from './lib/diagnostics';
 import { viewBounds } from './lib/layout';
 import { resolveIcons } from './lib/notification-icons';
 import { audioMuted } from './lib/notification-rules';
@@ -47,7 +47,7 @@ import { reminderSound } from './lib/pin-reminder-rules';
 import { muteToggleResult, quietWindowFor } from './lib/quiet-hours-rules';
 import { resolveStartupSurface } from './lib/startup-surface';
 import { chromeUserAgent } from './lib/ua';
-import { wakeTimeoutOutcome } from './lib/waking-rules';
+import { stallDetail, wakeTimeoutOutcome } from './lib/waking-rules';
 import { LoadingOverlay } from './loading-overlay';
 import { LockController, LockStore } from './lock';
 import { buildAppMenu } from './menu';
@@ -179,7 +179,21 @@ app
       save: (entries) => writeFileSync(diagFile, JSON.stringify(entries)),
     });
     const startedAt = Date.now();
+    // present from launch to a clean quit: found at boot, the last run
+    // crashed, was force-quit or lost power, and its last lines are the ones
+    // saved before that
+    const runMarker = join(app.getPath('userData'), 'diagnostics.running');
+    if (existsSync(runMarker)) diag.note('app', 'previous run did not quit cleanly');
+    try {
+      writeFileSync(runMarker, '');
+    } catch {
+      // without the marker the next boot just cannot tell; never a failed launch
+    }
     diag.note('app', `started ${app.getVersion()}`);
+    app.on('child-process-gone', (_e, d) => {
+      const line = childGoneLine(d);
+      if (line) diag.note('app', line);
+    });
     // pins rest under the same keychain-backed key as the cookies and the
     // passkeys; with no keychain the store keeps today's plaintext and says so
     const pinCodec = safeStorage.isEncryptionAvailable() ? safeStorageCodec() : null;
@@ -287,8 +301,10 @@ app
     const waking = new WakingTracker(state, undefined, (id) => {
       const url = views.pageUrl(id);
       const outcome = wakeTimeoutOutcome(views.loadingMainFrame(id), url);
-      if (outcome === 'stalled') resilience?.onLoadFailed(id, 'nothing loaded in 10s');
-      else if (outcome === 'slow') {
+      if (outcome === 'stalled') {
+        const detail = stallDetail({ ...views.stallEvidence(id), online: net.isOnline() });
+        resilience?.onLoadFailed(id, detail);
+      } else if (outcome === 'slow') {
         diag.note('view', withPage(`${id} still loading after 10s`, url), id);
       }
     });
@@ -793,7 +809,8 @@ app
       downloadBanners.closeAll();
       reminderBanners.closeAll();
       recents.flush();
-      diag.flush();
+      diag.close();
+      rmSync(runMarker, { force: true });
       // last: commits any deferred write (zoom) before the process goes
       settings.dispose();
     });
