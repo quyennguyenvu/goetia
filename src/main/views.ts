@@ -515,6 +515,11 @@ export class ServiceViewManager {
       debugCalls(`service ${id} GONE reason=${d.reason} exit=${d.exitCode}`);
       this.hooks.onCrashed(id, `reason=${d.reason} exit=${d.exitCode}`);
     });
+    // a hung page neither crashes nor fails a load, so nothing else says so
+    wc.on('unresponsive', () =>
+      this.hooks.note('view', withPage(`${id} page unresponsive`, wc.getURL()), id),
+    );
+    wc.on('responsive', () => this.hooks.note('view', `${id} page responsive again`, id));
     wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
       if (isMainFrame) this.unwatchMainRequest(id);
       if (isMainFrame && code !== -3) {

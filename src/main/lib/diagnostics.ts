@@ -73,6 +73,19 @@ export function childGoneLine(d: {
   return `${d.name || d.type} process gone: ${d.reason} (exit ${d.exitCode})`;
 }
 
+/** The line an error main never caught earns: its name and message with any
+ *  URL cut to origin + path (a rejected `loadURL` names its page), and where
+ *  it was thrown as `file:line:col` only — the full path holds the home
+ *  folder's name. */
+export function errorLine(kind: string, err: unknown): string {
+  const e = err instanceof Error ? err : null;
+  const what = e ? `${e.name}: ${e.message}` : typeof err === 'string' ? err : typeof err;
+  const redacted = what.replace(/https?:\/\/[^\s'"]+/g, (u) => redactUrl(u));
+  const frame = e?.stack?.split('\n').find((l) => l.trim().startsWith('at '));
+  const at = frame?.match(/([^/\\(\s]+:\d+:\d+)\)?\s*$/)?.[1];
+  return sanitizeDetail(`${kind}: ${redacted}${at ? ` at ${at}` : ''}`);
+}
+
 /** A detail that crossed IPC from a page (a recipe's thrown message) is
  *  attacker-shaped until re-checked: string only, control characters dropped,
  *  whitespace flattened, clipped. Written without a regex literal so no

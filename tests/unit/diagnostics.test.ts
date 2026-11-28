@@ -4,6 +4,7 @@ import {
   DIAG_CAP,
   DIAG_SAVE_DELAY_MS,
   Diagnostics,
+  errorLine,
   formatReport,
   recipeTransition,
   redactUrl,
@@ -339,5 +340,20 @@ describe('childGoneLine', () => {
 
   it('says nothing for a clean exit', () => {
     expect(childGoneLine({ type: 'Utility', reason: 'clean-exit', exitCode: 0 })).toBeNull();
+  });
+});
+
+describe('errorLine', () => {
+  it('cuts URLs to origin and path and the frame to file:line:col', () => {
+    const err = new Error("ERR_ABORTED (-3) loading 'https://web.whatsapp.com/t/1?token=x'");
+    err.stack = `Error: ${err.message}\n    at WebContents.loadURL (/Users/someone/Goetia.app/Contents/Resources/app.asar/out/main/index.js:812:14)`;
+    expect(errorLine('unhandled rejection', err)).toBe(
+      "unhandled rejection: Error: ERR_ABORTED (-3) loading 'https://web.whatsapp.com/t/1' at index.js:812:14",
+    );
+  });
+
+  it('names what was thrown when it is not an Error', () => {
+    expect(errorLine('uncaught exception', 'plain')).toBe('uncaught exception: plain');
+    expect(errorLine('unhandled rejection', undefined)).toBe('unhandled rejection: undefined');
   });
 });

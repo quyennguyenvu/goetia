@@ -1,7 +1,13 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _electron as electron, expect, type Page, test } from '@playwright/test';
+import {
+  type ElectronApplication,
+  _electron as electron,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test';
 
 const isShell = (p: Page) => p.url().startsWith('file://') && !p.url().includes('loading.html');
 
@@ -150,4 +156,70 @@ test('diagnostics: a killed run keeps its lines and the next run says so', async
     again.win.getByTestId('diag-row').filter({ hasText: 'previous run did not quit cleanly' }),
   ).toHaveCount(1);
   await again.app.close();
+});
+
+// crashes the shell renderer and answers whether it loaded again within 3s
+function crashShell(app: ElectronApplication): Promise<boolean> {
+  return app.evaluate(
+    ({ BrowserWindow }) =>
+      new Promise<boolean>((resolve) => {
+        const wc = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().endsWith('/renderer/index.html'),
+        )?.webContents;
+        if (!wc) return resolve(false);
+        const done = () => {
+          clearTimeout(timer);
+          resolve(true);
+        };
+        const timer = setTimeout(() => {
+          wc.off('did-finish-load', done);
+          resolve(false);
+        }, 3_000);
+        wc.once('did-finish-load', done);
+        wc.forcefullyCrashRenderer();
+      }),
+  );
+}
+
+test('diagnostics: a dead shell renderer reloads up to its cap, an uncaught rejection is noted once', async () => {
+  const profile = makeProfile();
+  const first = await launch(profile, false);
+  for (let i = 0; i < 2; i++) {
+    await first.app.evaluate(() => {
+      Promise.reject(new Error('e2e rejection'));
+    });
+  }
+  // the first crash comes back as a working shell
+  expect(await crashShell(first.app)).toBe(true);
+  // Playwright keeps a crashed Page dead, so ask the reloaded document itself
+  await expect
+    .poll(() =>
+      first.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()
+          .find((w) => w.webContents.getURL().endsWith('/renderer/index.html'))
+          ?.webContents.executeJavaScript(
+            `!!document.querySelector('[data-testid="settings-btn"]')`,
+          ),
+      ),
+    )
+    .toBe(true);
+  // SHELL_RELOAD_MAX (3) reloads a minute, then it is left dead
+  const reloaded = [
+    await crashShell(first.app),
+    await crashShell(first.app),
+    await crashShell(first.app),
+  ];
+  expect(reloaded).toEqual([true, true, false]);
+  await first.app.close();
+
+  const { app, win } = await launch(profile, false);
+  const rows = win.getByTestId('diag-row');
+  await expect(rows.filter({ hasText: '[app] shell renderer process gone:' })).toHaveCount(4);
+  await expect(
+    rows.filter({ hasText: '[app] shell renderer gone 4 times in a minute; not reloading' }),
+  ).toHaveCount(1);
+  await expect(
+    rows.filter({ hasText: '[app] unhandled rejection: Error: e2e rejection' }),
+  ).toHaveCount(1);
+  await app.close();
 });

@@ -38,13 +38,14 @@ import { ActivityLog } from './lib/activity-log';
 import { DEAD_SWEEP_MS, isDeadBanner } from './lib/banner-clear-rules';
 import { biometric, hasTouchId } from './lib/biometrics';
 import { coalesce } from './lib/coalesce';
-import { childGoneLine, Diagnostics, withPage } from './lib/diagnostics';
+import { childGoneLine, Diagnostics, errorLine, withPage } from './lib/diagnostics';
 import { viewBounds } from './lib/layout';
 import { resolveIcons } from './lib/notification-icons';
 import { audioMuted } from './lib/notification-rules';
 import { anyOverlayOpen } from './lib/overlay-rules';
 import { reminderSound } from './lib/pin-reminder-rules';
 import { muteToggleResult, quietWindowFor } from './lib/quiet-hours-rules';
+import { shellCrashStep } from './lib/shell-reload-rules';
 import { resolveStartupSurface } from './lib/startup-surface';
 import { chromeUserAgent } from './lib/ua';
 import { stallDetail, wakeTimeoutOutcome } from './lib/waking-rules';
@@ -194,6 +195,21 @@ app
       const line = childGoneLine(d);
       if (line) diag.note('app', line);
     });
+    // each distinct error once a run: one thrown from a timer would otherwise
+    // rotate the whole ring. Listening changes nothing — Electron only warns
+    // on a rejection, and the monitor leaves the exception's handling alone
+    const errorsNoted = new Set<string>();
+    const noteError = (kind: string, err: unknown): void => {
+      const line = errorLine(kind, err);
+      if (errorsNoted.has(line)) return;
+      errorsNoted.add(line);
+      diag.note('app', line);
+    };
+    process.on('unhandledRejection', (reason) => noteError('unhandled rejection', reason));
+    process.on('uncaughtExceptionMonitor', (err) => {
+      noteError('uncaught exception', err);
+      diag.flush(); // the process may not live to the delayed save
+    });
     // pins rest under the same keychain-backed key as the cookies and the
     // passkeys; with no keychain the store keeps today's plaintext and says so
     const pinCodec = safeStorage.isEncryptionAvailable() ? safeStorageCodec() : null;
@@ -245,6 +261,24 @@ app
     });
     const state = new MainState();
     const win = createWindow();
+    // the reloaded shell redraws every surface from the broadcast its
+    // did-finish-load sends, so Settings, Home and the lock come back as they were
+    let shellCrashes: number[] = [];
+    win.webContents.on('render-process-gone', (_e, d) => {
+      const line = childGoneLine({ ...d, type: 'shell renderer' });
+      if (!line) return;
+      diag.note('app', line);
+      const step = shellCrashStep(shellCrashes, Date.now());
+      shellCrashes = step.recent;
+      if (step.reload) win.webContents.reload();
+      else
+        diag.note(
+          'app',
+          `shell renderer gone ${step.recent.length} times in a minute; not reloading`,
+        );
+    });
+    win.webContents.on('unresponsive', () => diag.note('app', 'shell unresponsive'));
+    win.webContents.on('responsive', () => diag.note('app', 'shell responsive again'));
     // the Dock click: reopen the shell when it is away, never steal focus from
     // a visible one — and only ever the shell. getAllWindows() lists the newest
     // window first, and after a call that is the hidden inert guest: showing
