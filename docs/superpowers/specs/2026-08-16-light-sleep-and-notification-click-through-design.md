@@ -61,6 +61,7 @@ What remains is one gap from this spec's edge-case list: a banner clicked after 
 - Unit: `settings.test.ts` fill assertions flip with the `neverHibernate` default; `lightSleep` defaults on.
 - E2E: with compressed timers, a sleeping enabled service's view is created hidden (a new "window" appears) and destroyed again after its first report, while the active service and rail highlight never change.
 - Notification disabled-guard: manual verification (native banners are outside the e2e harness).
+- Live pass (never recorded): with two services enabled and `hibernationMinutes` set to 5, the idle service's tile dims, its badge still updates within about 10 minutes of new activity, and activating it mid-peek keeps the already-loading view.
 - Recipes and fixtures untouched — Light Sleep is generic over every service.
 
 ## Out of scope

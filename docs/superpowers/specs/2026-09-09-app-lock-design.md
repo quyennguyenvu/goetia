@@ -105,7 +105,7 @@ Integration, in main with a temp userData dir: set a passcode, verify the right 
 
 e2e (playwright, `env -u ELECTRON_RUN_AS_NODE`): launch with the lock enabled and assert no service view is presented before unlock; assert `runShellCommand` declines while locked — driven on the view's `webContents` the way `shortcuts.spec.ts` must, since CDP key injection bypasses `before-input-event`; unlock and assert the previously active service appears without a reload.
 
-Not covered by tests, and to be checked by hand on a real build: Touch ID accept, cancel, and the lid-shut unavailable case, since biometrics cannot be driven headlessly.
+Not covered by tests, and to be checked by hand on a real build: Touch ID accept, cancel, and the lid-shut unavailable case, since biometrics cannot be driven headlessly. Also by hand, since native banners cannot be driven either: a message arriving while locked raises a banner with the service's name and no sender or text, its click shows the lock screen and opens nothing, and unlocking lands in that conversation.
 
 ## Out of scope
 

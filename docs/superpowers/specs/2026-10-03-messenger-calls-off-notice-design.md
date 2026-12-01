@@ -94,7 +94,7 @@ Tag `recipe`, transitions only, never a cadence and never a success:
 - **Unit, recipe:** against a fake `window.require` — returns `-1`, `0`, a time; `null` when a module is missing, throws or never settles; `allowCalls` commits exactly `{ call_blocked_until: 0 }` and returns the re-read. `recipes.test.ts`: the hook pair and `ServiceMeta.callsSetting` stay in sync.
 - **Unit, watcher:** fake timers and a fake executor — starts at ready, honours the cadence and the timed-block delay, stops on destroy, never two calls in flight, Diagnostics only on transitions.
 - **E2E:** the `--goetia-e2e` hook seeds messenger's `callsOffUntil: -1`; with messenger summoned, the tile shows `calls-off-mark` with its tooltip. The e2e messenger page is logged out, so ready never fires and the watcher cannot overwrite the seed.
-- **Live (owner):** set calls off from the Console (`call_blocked_until: -1`), reload Messenger, the mark appears; right-click → Turn On Incoming Calls, the mark clears; the probe reads `0`.
+- **Live (owner):** set calls off from the Console (`call_blocked_until: -1`, by committing `MWCallBlockedUntilSettingMutation` on `CometRelayEnvironment` through the page's `require`), reload Messenger, the mark appears with its tooltip and one Diagnostics line; right-click → Turn On Incoming Calls, the mark clears and Diagnostics gains nothing; the probe reads `0`, and a test call shows facebook's Accept/Decline dialog and a Goetia "Incoming call" banner.
 
 ## Documentation
 

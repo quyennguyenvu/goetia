@@ -76,7 +76,7 @@ The Notifications pane gains a Quiet hours block: an enable toggle, two `<input 
 
 `tests/unit/quiet-hours-rules.test.ts` pins the matrix: same-day window in/out; midnight crosser before/after midnight; start-day attribution (Friday unchecked ⇒ loud at Friday 23:00 *and* Saturday 03:00, while Saturday 23:00 engages); empty window (`start === end`) never engages; disabled or zero-days schedules yield `quietNow` false and `nextBoundary` null; `nextBoundary` skips unchecked days and lands on the next start or the current window's end; override id dismisses exactly one window and the next engages; `muteToggleResult` both cases. `notification-rules.test.ts` gains the quiet term (quiet alone suppresses banner and mutes audio; badges have no code path to assert — unchanged by construction). The controller stays thin wiring, untested like `waking.ts`.
 
-E2E: one settings-pane case — the Quiet hours block renders, an edit persists across the existing restart harness. Engagement timing is clock-dependent and stays manual: set a window starting one minute out, watch the bell flip and a test banner stay silent, unmute mid-window and confirm it holds, check the next night engages again.
+E2E: one settings-pane case — the Quiet hours block renders, an edit persists across the existing restart harness. Engagement timing is clock-dependent and stays manual: set a window starting one minute out, watch the bell flip and a test banner stay silent, unmute mid-window and confirm it holds, check the next night engages again, and toggle a day off to confirm that day's window never engages.
 
 ## Documentation
 

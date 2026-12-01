@@ -1,6 +1,6 @@
 # Goetia — engineering guardrails
 
-Invariants distilled from the 2026-08-07 review + security audit. Keep these true; a change that breaks one is a regression even if tests pass. Full rationale: `docs/superpowers/specs/2026-08-07-hardening-and-remediation-design.md` and the two `docs/superpowers/plans/2026-08-07-*` plans.
+Invariants distilled from the 2026-08-07 review + security audit. Keep these true; a change that breaks one is a regression even if tests pass. Full rationale: `docs/superpowers/specs/2026-08-07-hardening-and-remediation-design.md`.
 
 Definition of done for any change: `corepack pnpm lint`, `corepack pnpm typecheck`, and `corepack pnpm test` all green; `corepack pnpm e2e` for main/preload/renderer wiring; and for packaging changes a real `package:mac` build that launches (see Packaging below).
 

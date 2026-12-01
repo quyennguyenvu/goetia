@@ -139,7 +139,7 @@ One `hasFocus()` per tick per view. On the single focused view, one hook call an
 - `ipc-sender-policy.test.ts`: the two shell channels reject a service frame; `conversation:active` rejects a mismatched `serviceId`; the removed channels leave the table.
 - `activity-log.test.ts`: `recent()` cases removed.
 - E2E: the `--goetia-e2e` seed writes one Recent row instead of an activity row, so `shortcuts.spec.ts` keeps a conversation for `⌘⇧]` and the switcher spec has a row. The chords are still emitted on the view's `webContents`, since CDP bypasses `before-input-event`.
-- Live, after `package:mac`: open two WhatsApp chats and a Discord DM; ⌘K shows the three in that order with the on-screen one absent; `⌘⇧]` twice reaches the third; `⌘⇧[` comes back; each lands in-page without a reload.
+- Live, after `package:mac`: open two WhatsApp chats and a Discord DM; ⌘K shows the three in that order with the on-screen one absent; `⌘⇧]` twice reaches the third; `⌘⇧[` comes back; each lands in-page without a reload. After 5 s without a press, one `⌘⇧]` switches back to the chat just left; Settings → Diagnostics shows no `[open] … miss` line for these opens; quit and relaunch, and ⌘K still lists the rows.
 
 ## Documentation
 

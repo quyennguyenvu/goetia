@@ -62,6 +62,5 @@ corepack pnpm media        # regenerate the README screenshots
 - `ERROR:base/process/process_mac.cc … task_policy_set TASK_SUPPRESSION_POLICY: (os/kern) invalid argument (4)` on startup is harmless: Chromium failing to put a child process under macOS App Nap. Not ours, and nothing breaks.
 - Branding: the icon is "Ember Portal" — a summoning circle as pure energy, matching the app's ember accent (dark `#FF9E2C`, light `#E8590C`). SVG sources live in `resources/` (`icon.svg`, `tray/*.svg`); regenerate PNGs with `rsvg-convert` (e.g. `rsvg-convert -w 1024 -h 1024 resources/icon.svg -o resources/icon.png`).
 - Design spec: `docs/superpowers/specs/2026-08-04-goetia-chat-client-design.md`.
-- Implementation plan: `docs/superpowers/plans/2026-08-04-goetia-v1.md`.
 - Engineering guardrails: `../CLAUDE.md`.
 - Feature inventory and verification status: `FEATURES.md`.

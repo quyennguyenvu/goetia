@@ -1,6 +1,6 @@
 # Pinned messages — a todo dashboard on Home
 
-Date: 2026-08-25. Status: implemented (plan `docs/superpowers/plans/2026-08-26-pinned-messages.md`).
+Date: 2026-08-25. Status: implemented 2026-08-26.
 
 A pinned-messages board: pin any visible message in any service from the right-click context menu, order the pins by priority on Home, and click one to land back in the conversation it came from. Pins are the user's explicit todo list — they persist across restarts, survive purge and banish, and are removed only by the user.
 

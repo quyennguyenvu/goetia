@@ -18,7 +18,7 @@ The site stays the source of truth for its own routing. Goetia never learns any 
 - Each instance registers in a preload-scoped registry: `Map<number, GoetiaNotification>`, monotonic id, capped at 20 entries (oldest evicted). The registry lives and dies with the page's JS context — the correct lifetime, since the handlers it holds are page closures.
 - `notification:fired` carries the instance's `clickId`. Replay dispatches `new Event('click')` to `onclick` and the listener list, each call wrapped in try/catch — a throwing page handler must never break the preload.
 - Tampering is a non-issue: the page can already call its own handlers; a replayed handler that routes off-chat is contained by the existing `chatPaths` snapback.
-- Honest coverage: sites that construct `Notification` and attach `onclick` (expected: WhatsApp, Telegram, Discord, Slack, Zalo) get exact-conversation routing. Sites the shim reroutes from `ServiceWorkerRegistration.showNotification` (expected: Teams) never hold the instance, attach no handler, and fall back to service activation. Which bucket each service lands in is empirical — the implementation plan carries a per-service live checklist.
+- Honest coverage: sites that construct `Notification` and attach `onclick` (expected: WhatsApp, Telegram, Discord, Slack, Zalo) get exact-conversation routing. Sites the shim reroutes from `ServiceWorkerRegistration.showNotification` (expected: Teams) never hold the instance, attach no handler, and fall back to service activation. Which bucket each service lands in is empirical — see the live checklist under Testing.
 
 ## Lane B — synthetic banners carry an href (messenger, instagram)
 
@@ -63,7 +63,7 @@ The stamp also decays naturally: a banner older than the grace window has no eff
 - New `notification-click.test.ts`: full decision table — disabled, href valid/invalid (wrong host, path outside `chatPaths`, no `chatPaths` declared, relative href), clickId with/without live view, neither.
 - `messenger-synth.test.ts` / `instagram-synth.test.ts`: fixtures assert the returned `href`.
 - Hibernation unit coverage for grace: destroy deferred inside the window, allowed after, cleared on activation.
-- No new e2e: native banners are unreachable from Playwright. The plan carries a per-service live checklist recording which sites attach `onclick` (lane A verified) and that messenger/instagram navigate to the thread (lane B verified).
+- No new e2e: native banners are unreachable from Playwright. Live checklist, per service (its results were never recorded): trigger a message from another account, click the Goetia banner and note which lane fired — expected lane A (replay) for WhatsApp, Telegram, Discord, Slack and Zalo, the activation fallback for Teams, lane B (href) for Messenger and Instagram, unknown for TikTok and Shopee. A banner from a sleeping service clicked within 2 minutes still routes via lane A; after that it falls back to activation with the view gone.
 
 ## Out of scope
 

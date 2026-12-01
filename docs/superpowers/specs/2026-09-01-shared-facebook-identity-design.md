@@ -181,6 +181,7 @@ The feature is inert until step 1, and cannot be called done without the rest. F
 6. Repeat 2–5 for Shopee.
 7. Toggle off: TikTok → Continue with Facebook renders `login.php` again and nothing is seeded.
 8. Kill the app with a popup open, relaunch, and confirm the startup sweep left the jar clean.
+9. Rule 6: with a Facebook session established directly in Shopee's own jar, a later popup does not clobber it.
 
 ### Findings
 

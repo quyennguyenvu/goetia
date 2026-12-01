@@ -1,6 +1,6 @@
 # Banner auto-clear — design
 
-Date: 2026-11-12. Status: approved 2026-11-12 (user decision: clear per service at zero **and** per conversation on open, plus a launch sweep); implemented 2026-11-12; live checklist pending. Plan: `docs/superpowers/plans/2026-11-12-banner-auto-clear.md`. Scope: when a message banner leaves Notification Center without the user dismissing it, and keeping every banner that is still there clickable. Builds on `2026-08-17-banner-to-conversation-design.md`; the click lanes, the throttle, mute and quiet hours are untouched.
+Date: 2026-11-12. Status: approved 2026-11-12 (user decision: clear per service at zero **and** per conversation on open, plus a launch sweep); implemented 2026-11-12; live checklist pending. Scope: when a message banner leaves Notification Center without the user dismissing it, and keeping every banner that is still there clickable. Builds on `2026-08-17-banner-to-conversation-design.md`; the click lanes, the throttle, mute and quiet hours are untouched.
 
 ## Problem
 
@@ -126,7 +126,7 @@ Added 2026-11-13 (user decision), after a deploy channel's seven Discord banners
 - **`banners.test.ts`, `BannerShelf`:** the cap closes the oldest; a released banner is never closed; `closeAll` closes each once under a synchronous `close`.
 - **`activity-log.test.ts`:** `onDrop` fires for the evicted id and for `clear`; `ids` filters by service and predicate.
 - **No e2e.** Native banners are unreachable from Playwright (2026-08-17).
-- **Live checklist** (`pnpm dev` works — `scripts/sign-dev-electron.mjs` ad-hoc signs the dev binary so Notification Center accepts it — but never beside the packaged app, which shares the profile): per service — read the chat on a phone and the banners go within ten seconds; open one of two unread chats and only its banners go; ⌘R with unread banners and they stay; banish and they go; quit and relaunch and none are left; click a banner an hour old and it still opens its chat.
+- **Live checklist** (`pnpm dev` works — `scripts/sign-dev-electron.mjs` ad-hoc signs the dev binary so Notification Center accepts it — but never beside the packaged app, which shares the profile): per service — read the chat on a phone and the banners go within ten seconds; open one of two unread chats and only its banners go (Discord, Slack and Telegram are best-effort — note which worked); click one of several banners from the same chat and its others go; ⌘R with unread banners and they stay; banish and they go; quit and relaunch and none are left; click a banner an hour old and it still opens its chat. A banner that should have cleared and did not: check whether it clears after that chat's next message — one that never does would mean `show` is not being reported on that platform.
 
 ## Guardrail to add to CLAUDE.md
 

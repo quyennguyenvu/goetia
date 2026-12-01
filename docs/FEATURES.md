@@ -85,7 +85,7 @@ A complete inventory of what Goetia does, where each feature lives, and how it i
 - **External-link allowlist** — only `http(s)` reach the OS browser. Impl: `lib/external-url.ts`, `views.ts`. Verified: `external-url.test.ts`.
 - **Permission origin check** — camera/mic/notifications only for a service's own origin. Impl: `lib/permission-policy.ts`, `views.ts`. Verified: `permission-policy.test.ts`.
 - **Renderer CSP** — `default-src 'self'` plus object/base/frame locks. Impl: `renderer/index.html`, `loading.html`. Verified: e2e (pages still render).
-- **Navigation allowlist** — helper + tests exist but the `will-navigate` guard is NOT yet wired (needs a live-login pass per service). Impl: `lib/navigation-policy.ts`. Verified: `navigation-policy.test.ts` (helper only). See "Not yet wired".
+- **Navigation containment** — enforced on `will-navigate` / `will-redirect`, top-level frame only (2026-08-22); a refused navigation opens in a hardened contained window instead of being dropped, and `NavigationAudit` records it. Impl: `lib/navigation-policy.ts`, `views.ts`. Verified: `navigation-policy.test.ts`, `navigation-audit.test.ts`.
 
 ## Per-service recipes
 
@@ -101,9 +101,13 @@ Each service has a recipe (`src/preload/recipes/<id>.ts`) with a `count()`, and 
 
 ## Not yet wired / known limits
 
-- **Navigation containment** guard is not attached to service views yet — attach only after verifying each service's real login redirects (see `CLAUDE.md`).
-- **Unsigned distribution** — a downloaded build is gated by macOS Gatekeeper / Windows SmartScreen; see the README for the one-time bypass.
+Work that was promised or decided but is not done lives here, one line each, pointing at the record that holds the detail. Executed plans are deleted; the spec is the record.
+
+- **Unsigned distribution** — a downloaded build is gated by macOS Gatekeeper / Windows SmartScreen; see the README for the one-time bypass. Signing and notarization are not started (blocked on paid enrollments): `docs/superpowers/plans/2026-08-07-code-signing-and-notarization.md`.
 - **Windows packaging** (`package:win`) needs a Windows machine.
+- **Slack unread selectors** are uncalibrated until a live login pass, and the thread-open click mechanism awaits the same pass (header comment in `src/preload/recipes/slack.ts`).
+- **Live passes not finished or never recorded** — each spec's Testing or Live pass section holds the checklist: banner auto-clear (`2026-11-12-banner-auto-clear-design.md`, pending); Slack thread open, including which click mechanism Slack honours (`2026-09-05-slack-thread-open-design.md`); shared Facebook identity, step 8, the crash path (`2026-09-01-shared-facebook-identity-design.md`); social login, the "Still to exercise" line (`2026-08-31-social-login-design.md`); the per-service banner lanes (`2026-08-17-banner-to-conversation-design.md`); Light Sleep (`2026-08-16-light-sleep-and-notification-click-through-design.md`).
+- **Deferred by decision** — five hardening items ("Explicitly deferred" in `docs/superpowers/plans/2026-09-02-security-performance-hardening.md`) and the performance fixes dropped or deferred after verification ("Dropped after verification" in `docs/superpowers/plans/2026-09-27-loop-invariant-performance.md`).
 
 ## Manual checks (no automated coverage)
 

@@ -79,7 +79,7 @@ A pin or row opened while Slack's view is gone is still a `navigate` action: `lo
 - `conversation-open.test.ts` — the `url` lane runs after `same` and before `anchor`, is skipped without a `url`, and a `false` or a throw falls through to the anchor lane.
 - `open-reply.test.ts` — `'url'` parses; an unknown lane still does not.
 - `views` learn rule — a unit test on the extracted decision (a `lib/` helper, per the thin-wiring rule): equal-to-document learns, validated-and-different learns, cross-origin and off-chat refuse.
-- Live pass (recorded in this spec once done): pin inside a thread, open it from Home with the view live; a thread-reply banner, replay, reload Slack, open the row again; and which click mechanism Slack honours.
+- Live pass (recorded in this spec once done; a packaged build under `GOETIA_DEBUG_CALLS=1`): pin inside a thread, open it from Home with the view live — the flexpane shows the thread and no `[open] slack miss:` line appears; a selection in the channel pane while a thread is open pins the channel, not the thread; a thread-reply banner, replay, reload Slack, open the row again through the learned URL; a pin whose root is far up the history, opened with the channel scrolled to the bottom, logs a miss on the `url` lane and opens the channel (expected); and which click mechanism Slack honours. If the flexpane does not open, try `[data-qa="reply_bar_view_thread"]`'s `click()` and an injected `/archives/C…/p…?thread_ts=…&cid=C…` anchor from DevTools: whichever Slack honours becomes the mechanism, and if neither does, the row click must go through `service:trusted-click` like Zalo's — raise that before building it.
 
 ## Documentation
 
