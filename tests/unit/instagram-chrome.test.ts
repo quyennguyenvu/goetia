@@ -87,3 +87,41 @@ describe('instagram rail reclaim is memoized', () => {
     spy.mockRestore();
   });
 });
+
+describe('instagram rail stylesheet', () => {
+  /** Fixture under the recipe's injected stylesheet, so assertions read the
+   *  cascaded `display`. */
+  function styled(): Document {
+    const html = readFileSync(join(__dirname, '../fixtures', 'instagram.html'), 'utf8');
+    document.documentElement.innerHTML = '';
+    document.head.innerHTML = `<style>${instagram.css ?? ''}</style>`;
+    document.body.innerHTML = html;
+    return document;
+  }
+
+  function display(doc: Document, selector: string): string | undefined {
+    const el = doc.querySelector(selector);
+    if (!el) throw new Error(`fixture lacks ${selector}`);
+    return doc.defaultView?.getComputedStyle(el).display;
+  }
+
+  // the report: opening Requests mounted a fresh rail that showed until
+  // hideChrome's next tick
+  it('hides the rail without waiting for a tick', () => {
+    expect(display(styled(), '#rail')).toBe('none');
+  });
+
+  it('keeps main, the thread list and its Requests link', () => {
+    const doc = styled();
+    expect(display(doc, '#content')).not.toBe('none');
+    expect(display(doc, 'main')).not.toBe('none');
+    expect(display(doc, '[aria-label="Thread list"]')).not.toBe('none');
+    expect(display(doc, 'a[href="/direct/requests/"]')).not.toBe('none');
+  });
+
+  it('leaves a page with no main (login) alone', () => {
+    const doc = styled();
+    doc.querySelector('main')?.replaceWith(doc.createElement('section'));
+    expect(display(doc, '#rail')).not.toBe('none');
+  });
+});

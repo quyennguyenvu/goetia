@@ -20,6 +20,10 @@ export interface Recipe {
    *  clipping ancestor — or null when `img` is not a viewer photo. For a site
    *  whose viewer cannot zoom. Cheap and synchronous. */
   zoomableImage?(img: HTMLImageElement): HTMLElement | null;
+  /** A trusted click in chat landed on something that leaves chat without an
+   *  anchor: the URL to open in the browser instead, or null to leave the
+   *  click to the page. Cheap and synchronous; a throw leaves the click alone. */
+  offChatClickUrl?(target: Element): string | null;
   /** Prefixes of `pathname + hash` that count as "in chat", for sites that are
    *  more than chat (facebook, tiktok, teams). Once a document has been on a
    *  chat path, SPA routing off all of them — a profile link, a feed CTA — makes

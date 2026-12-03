@@ -78,6 +78,39 @@ function reclaimRailSpace(doc: Document, main: Element, root: Element): void {
   }
 }
 
+/** Fibers walked up from a click: the shared-media props sat 13 levels above
+ *  the clicked node live (2026-12-03). */
+const FIBER_DEPTH = 40;
+
+type Fiber = { return: Fiber | null; memoizedProps: unknown };
+
+/** A shared reel or post in a thread. `IGDMessageListXMAPressableOffMsys`
+ *  renders it on desktop as a pressable with no href that opens Instagram's
+ *  post viewer in place (its mobile branch links the same shortCode), so the
+ *  URL lives only in that component's props, read off React's fiber above the
+ *  clicked node — probed live 2026-12-03. `targetId` beside `shortCode` is the
+ *  component's own test for that branch. */
+export function sharedMediaUrl(target: Element): string | null {
+  for (let el: Element | null = target; el; el = el.parentElement) {
+    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+    if (!key) continue;
+    let f = (el as unknown as Record<string, Fiber | null>)[key];
+    for (let i = 0; f && i < FIBER_DEPTH; f = f.return, i++) {
+      const p = f.memoizedProps as {
+        shortCode?: unknown;
+        targetId?: unknown;
+        isReel?: unknown;
+      } | null;
+      if (p && typeof p === 'object' && typeof p.shortCode === 'string' && p.targetId != null) {
+        if (!/^[\w-]+$/.test(p.shortCode)) return null;
+        return `https://www.instagram.com/${p.isReel === true ? 'reel' : 'p'}/${p.shortCode}/`;
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
 /** The last (main, root) pair reclaimRailSpace ran against — see hideChrome. */
 let reclaimed: { main: Element; root: Element } | null = null;
 
@@ -88,13 +121,15 @@ const instagram: Recipe = {
   // Login flows (/accounts/login) never reach a chat path, so they are
   // never snapped back.
   chatPaths: ['/direct'],
+  // a shared reel or post opens in the browser, before its viewer can draw
+  offChatClickUrl: sharedMediaUrl,
   // chat only: off-chat links (thread-header avatar/username → profile,
   // @mentions, shared posts) stay live — the preload sends them to the OS
   // browser — and chatPaths contains anything that routes without a link.
   // The rules below are gated on the DM surface (the nav's own /direct/
   // link counts, so an empty inbox is covered) so login and challenge pages
-  // are untouched. The nav rail itself is hidden by hideChrome below — it
-  // has no stable selector.
+  // are untouched. The nav rail has no stable selector: the last rule
+  // hides it structurally and hideChrome below is the per-tick fallback.
   // .x132t2bv is Meta's StyleX atomic class for the rail-clearing padding
   // (one class = one declaration, hash derived from it, so it survives
   // rebuilds better than component classes — verified live 2026-08-11);
@@ -107,6 +142,13 @@ const instagram: Recipe = {
     }
     body:has(a[href^='/direct/']) .x132t2bv {
       padding-inline-start: 0 !important;
+    }
+    /* the rail, before hideChrome's next tick: an SPA route (Requests) mounts
+       a fresh rail that showed for up to an interval. A sibling branch of
+       main's ancestors holding the DM nav link is hideChrome's own rule. */
+    :has(main, [role='main'])
+      > :not(main, [role='main'], :has(main, [role='main'])):has(a[href*='/direct/']) {
+      display: none !important;
     }
   `,
   // chat only: the left nav rail (home, reels, search, notifications,

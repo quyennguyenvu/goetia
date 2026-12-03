@@ -7,6 +7,7 @@ import { openConversationInPage } from './lib/conversation-open';
 import { attachZoom } from './lib/image-zoom';
 import { installNotificationShim } from './lib/notification-shim';
 import { offChatLinkUrl } from './lib/off-chat-link';
+import { installOffChatRouteDivert } from './lib/off-chat-route';
 import { installVisibilitySpoof } from './lib/visibility-spoof';
 import { installWebAuthnShim } from './lib/webauthn-shim';
 import { recipes } from './recipes';
@@ -99,17 +100,30 @@ if (!inSubcontext) {
   // window.open, and this way our own row clicks can never be diverted.
   // on window, not document: capture runs window → document → target, so a
   // site listener on window would otherwise get to stopPropagation first
+  const offChatRoute = installOffChatRouteDivert({
+    win: window,
+    chatPaths: recipe?.chatPaths,
+    open: (url) => ipcRenderer.send('service:openExternal', { serviceId, url }),
+  });
   window.addEventListener(
     'click',
     (e) => {
       if (!e.isTrusted || e.button !== 0) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // browser's own
-      const url = offChatLinkUrl({
+      offChatRoute.noteClick();
+      let url = offChatLinkUrl({
         target: e.target,
         here: window.location.href,
         serviceUrl: serviceById(serviceId).url,
         chatPaths: recipe?.chatPaths,
       });
+      if (!url && recipe?.offChatClickUrl && e.target instanceof Element) {
+        try {
+          url = recipe.offChatClickUrl(e.target);
+        } catch {
+          url = null;
+        }
+      }
       if (!url) return;
       e.preventDefault();
       e.stopPropagation();
