@@ -10,7 +10,7 @@
     "postinstall": "node scripts/sign-dev-electron.mjs",
     "dev": "node scripts/sign-dev-electron.mjs && electron-vite dev",
     "build": "electron-vite build",
-    "icons": "node scripts/build-notification-icons.mjs",
+    "icons": "node scripts/build-notification-icons.mjs && node scripts/build-tray-icons.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

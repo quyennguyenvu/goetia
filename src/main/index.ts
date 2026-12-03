@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -12,6 +13,7 @@ import {
   safeStorage,
   session,
   shell,
+  systemPreferences,
 } from 'electron';
 import { aggregateBadges, type BadgeSummary } from '../shared/badges';
 import { SERVICES, serviceById } from '../shared/services';
@@ -47,6 +49,15 @@ import { reminderSound } from './lib/pin-reminder-rules';
 import { muteToggleResult, quietWindowFor } from './lib/quiet-hours-rules';
 import { shellCrashStep } from './lib/shell-reload-rules';
 import { resolveStartupSurface } from './lib/startup-surface';
+import {
+  MAC_MEDIA_SCRIPT,
+  MEDIA_POLL_MS,
+  MEDIA_READ_TIMEOUT_MS,
+  type MediaAccessState,
+  mediaAccessLine,
+  parseMacMedia,
+  trayMarks,
+} from './lib/tray-marks';
 import { chromeUserAgent } from './lib/ua';
 import { stallDetail, wakeTimeoutOutcome } from './lib/waking-rules';
 import { LoadingOverlay } from './loading-overlay';
@@ -671,8 +682,11 @@ app
       ) {
         appliedBadges = summary;
         applyBadges(win, summary);
-        tray?.updateTooltip(summary.total);
       }
+      tray?.update(
+        summary.total,
+        trayMarks({ latest: state.update.latest, bannersBlocked: state.bannersBlocked, ...media }),
+      );
       syncOverlay();
     };
     // one pass per burst: a handler that touches several services in a loop
@@ -696,6 +710,59 @@ app
     };
     sampleTouchId();
 
+    // no OS event reports a privacy toggle, so it is read on focus and once a
+    // minute; Linux has no such setting
+    let media: MediaAccessState = { microphone: 'granted', camera: 'granted' };
+    let mediaSampled = false;
+    let mediaReading = false;
+    let macReadFailed = false;
+    const ownMedia = (): MediaAccessState => ({
+      microphone: systemPreferences.getMediaAccessStatus('microphone'),
+      camera: systemPreferences.getMediaAccessStatus('camera'),
+    });
+    // macOS keeps the answer a process got first, so main's own read misses a
+    // refusal made in a call until a relaunch (measured 2026-12-03); a child
+    // process is attributed to Goetia and reads the current answer
+    const readMedia = (): Promise<MediaAccessState> =>
+      new Promise((resolve) => {
+        if (process.platform !== 'darwin') return resolve(ownMedia());
+        execFile(
+          '/usr/bin/osascript',
+          ['-l', 'JavaScript', '-e', MAC_MEDIA_SCRIPT],
+          { timeout: MEDIA_READ_TIMEOUT_MS },
+          (err, stdout) => {
+            const read = err ? null : parseMacMedia(stdout);
+            if (!read && !macReadFailed) {
+              macReadFailed = true;
+              diag.note(
+                'app',
+                `media access: live read failed (${err ? err.message : 'unparsed'})`,
+              );
+            }
+            resolve(read ?? ownMedia());
+          },
+        );
+      });
+    const sampleMedia = () => {
+      if (process.platform !== 'darwin' && process.platform !== 'win32') return;
+      if (mediaReading) return;
+      mediaReading = true;
+      void readMedia().then((next) => {
+        mediaReading = false;
+        applyMedia(next);
+      });
+    };
+    const applyMedia = (next: MediaAccessState) => {
+      const line = mediaAccessLine(mediaSampled ? media : null, next);
+      mediaSampled = true;
+      if (line) diag.note('app', line);
+      if (next.microphone === media.microphone && next.camera === media.camera) return;
+      media = next;
+      broadcast();
+    };
+    sampleMedia();
+    const mediaPoll = setInterval(sampleMedia, MEDIA_POLL_MS);
+
     state.onChange(broadcast);
     nativeTheme.on('updated', broadcast);
     win.webContents.on('did-finish-load', broadcast);
@@ -717,6 +784,7 @@ app
     // otherwise auto-typed "user → Tab → password → Enter" walks the rail.
     win.on('focus', () => {
       sampleTouchId();
+      sampleMedia();
       if (!anyOverlayOpen(state)) views.focusActive();
     });
 
@@ -816,9 +884,8 @@ app
     muteTimer.start();
     applySummon();
     tray = createTray(ctx);
-    // the tray missed any badge applied before it existed; re-apply on the next
-    // broadcast rather than leaving its tooltip stale
-    appliedBadges = null;
+    // the tray missed every broadcast before it existed
+    broadcast();
     buildAppMenu(ctx);
 
     // dev and e2e runs must not touch the network; a manual check still works
@@ -839,6 +906,7 @@ app
       toastLayer.dispose();
       // nothing left in Notification Center can open a chat once we are gone
       clearInterval(deadBanners);
+      clearInterval(mediaPoll);
       banners.closeAll();
       banners.dispose();
       downloadBanners.closeAll();

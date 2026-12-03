@@ -385,6 +385,15 @@ const ZALO_RULE =
 
 test("Zalo's viewer video gets the browser's fullscreen button back, and the button works", async () => {
   await launch('zalo');
+  // logged out, Zalo sends the view to id.zalo.me, another origin, where
+  // fullscreen is rightly refused; nginx's 404 is a script-free document on
+  // chat.zalo.me, the origin a signed-in user is on
+  await app.evaluate(({ webContents }) =>
+    webContents
+      .getAllWebContents()
+      .find((w) => w.getURL().startsWith('https://'))
+      ?.loadURL('https://chat.zalo.me/goetia-e2e'),
+  );
   await app.evaluate(
     ({ webContents }, rule) =>
       webContents

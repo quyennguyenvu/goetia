@@ -1,3 +1,4 @@
+import { shell } from 'electron';
 import {
   activateService,
   onScreenKey,
@@ -6,16 +7,26 @@ import {
   setOverlayOpen,
 } from './activate';
 import type { AppContext } from './ipc-handlers';
+import { isSafeExternalUrl } from './lib/external-url';
 import { anyOverlayOpen } from './lib/overlay-rules';
 import { conversationKey } from './lib/recents-rules';
 import { beginWalk, stepWalk, walkActive, walkTargets } from './lib/recents-walk';
 import type { ShellCommand } from './lib/shortcuts';
+import { releaseUrl } from './lib/update-check';
 import { stepZoom } from './lib/zoom-rules';
 import { toggleDetachedDevTools } from './views';
 
 export function openSettings(ctx: AppContext): void {
   setOverlayOpen(ctx, 'settingsOpen', true);
   ctx.win.webContents.focus(); // so Escape closes the modal immediately
+}
+
+/** The URL is built from a version main validated; no caller supplies one. */
+export function openReleasePage(ctx: AppContext): void {
+  const version = ctx.state.update.latest;
+  if (!version) return;
+  const url = releaseUrl(version);
+  if (isSafeExternalUrl(url)) shell.openExternal(url);
 }
 
 /** Settings, opened on the Downloads pane. `seq` bumps so a second press

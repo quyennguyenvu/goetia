@@ -1,15 +1,7 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { release } from 'node:os';
 import { join } from 'node:path';
-import {
-  app,
-  type BrowserWindow,
-  dialog,
-  type IpcMainInvokeEvent,
-  ipcMain,
-  Menu,
-  shell,
-} from 'electron';
+import { app, type BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, Menu } from 'electron';
 import { isCallsOff } from '../shared/calls-off';
 import { normalizeDiagFilter } from '../shared/diag-filter';
 import type { InvokePayload, RendererInvoke, RendererToMain } from '../shared/ipc';
@@ -31,6 +23,7 @@ import {
 import { applyOverlay } from './badges';
 import type { BannerRegistry } from './banners';
 import type { CallsSettingWatcher } from './calls-setting';
+import { openReleasePage } from './commands';
 import type { DownloadManager } from './downloads';
 import { globalMuteMenuTemplate } from './global-mute-menu';
 import type { IdentityShare } from './identity-share';
@@ -47,7 +40,6 @@ import {
   withPage,
 } from './lib/diagnostics';
 import { DOWNLOAD_HISTORY_CAP, downloadsSettingLines } from './lib/download-rules';
-import { isSafeExternalUrl } from './lib/external-url';
 import { normalizeAction, normalizeRemoveIds, stripAppLock } from './lib/guard-policy';
 import { channelAllowedWhileLocked, ipcSenderAllowed } from './lib/ipc-sender-policy';
 import { anyOverlayOpen } from './lib/overlay-rules';
@@ -68,7 +60,6 @@ import {
 } from './lib/settings-backup';
 import { STALE_NOTE_AFTER_MS, StaleNotes } from './lib/stale-notes';
 import { type TileMenuAction, tileMenuItems } from './lib/tile-menu';
-import { releaseUrl } from './lib/update-check';
 import type { LockController } from './lock';
 import { buildAppMenu } from './menu';
 import type { MuteTimerController } from './mute-timer';
@@ -861,13 +852,6 @@ export function registerIpcHandlers(
     ctx.views.openExternalFromPage(serviceId, url),
   );
   on('updates:check', () => void ctx.updates.check('manual'));
-  on('updates:openDownload', () => {
-    // the URL is built here from a version main validated — the renderer
-    // never supplies one
-    const version = ctx.state.update.latest;
-    if (!version) return;
-    const url = releaseUrl(version);
-    if (isSafeExternalUrl(url)) shell.openExternal(url);
-  });
+  on('updates:openDownload', () => openReleasePage(ctx));
   return { dispose: () => staleNotes.dispose() };
 }

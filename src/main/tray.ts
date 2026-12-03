@@ -1,7 +1,16 @@
 import { join } from 'node:path';
-import { app, Menu, Tray } from 'electron';
+import { app, Menu, shell, Tray } from 'electron';
+import { openReleasePage } from './commands';
 import { globalMuteMenuTemplate } from './global-mute-menu';
 import type { AppContext } from './ipc-handlers';
+import {
+  blockItemLabel,
+  blockSettingsUrl,
+  sameMarks,
+  type TrayMarks,
+  trayIconFile,
+  trayWarningLine,
+} from './lib/tray-marks';
 
 // out/main -> project root (dev/e2e) or asar root (packaged)
 const RESOURCES = join(__dirname, '../../resources');
@@ -9,11 +18,13 @@ const RESOURCES = join(__dirname, '../../resources');
 let quitting = false;
 
 export function createTray(ctx: AppContext): {
-  updateTooltip(total: number): void;
+  update(total: number, marks: TrayMarks): void;
   refresh(): void;
 } {
-  const iconName = process.platform === 'darwin' ? 'trayTemplate.png' : 'tray-win.png';
-  const tray = new Tray(join(RESOURCES, 'tray', iconName));
+  let total = 0;
+  let marks: TrayMarks = { latest: null, warnings: [] };
+  const tray = new Tray(join(RESOURCES, 'tray', trayIconFile(marks, process.platform)));
+  tray.setToolTip('Goetia');
 
   const toggle = () => {
     if (ctx.win.isVisible()) ctx.win.hide();
@@ -26,8 +37,24 @@ export function createTray(ctx: AppContext): {
 
   const rebuild = () => {
     const s = ctx.settings.get();
+    // like Agares and Vassago: what needs the user goes first, each block as
+    // the button to the OS settings pane that lifts it
+    const notices: Electron.MenuItemConstructorOptions[] = [
+      ...marks.warnings.flatMap((b) => {
+        const url = blockSettingsUrl(b, process.platform);
+        return url ? [{ label: blockItemLabel(b), click: () => void shell.openExternal(url) }] : [];
+      }),
+      ...(marks.warnings.length ? [{ type: 'separator' as const }] : []),
+      ...(marks.latest
+        ? [
+            { label: `Version ${marks.latest} Available…`, click: () => openReleasePage(ctx) },
+            { type: 'separator' as const },
+          ]
+        : []),
+    ];
     tray.setContextMenu(
       Menu.buildFromTemplate([
+        ...notices,
         { label: ctx.win.isVisible() ? 'Hide Goetia' : 'Show Goetia', click: toggle },
         // no accelerator here: the app menu owns the binding, and declaring
         // it twice risks the toggle firing twice for one keypress
@@ -82,7 +109,18 @@ export function createTray(ctx: AppContext): {
   });
 
   return {
-    updateTooltip(total: number) {
+    /** report-on-change: called on every broadcast, touches the OS only on a move */
+    update(nextTotal: number, nextMarks: TrayMarks) {
+      const moved = !sameMarks(marks, nextMarks);
+      if (!moved && nextTotal === total) return;
+      total = nextTotal;
+      if (moved) {
+        const line = trayWarningLine(marks, nextMarks);
+        if (line) ctx.diag.note('app', line);
+        marks = nextMarks;
+        tray.setImage(join(RESOURCES, 'tray', trayIconFile(marks, process.platform)));
+        rebuild();
+      }
       tray.setToolTip(total > 0 ? `Goetia — ${total} unread` : 'Goetia');
     },
     /** the mute checkmark is baked in at build time — re-stamp it when mute
