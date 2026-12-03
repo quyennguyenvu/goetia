@@ -20,6 +20,11 @@ const EMPTY_LIST = "[role='navigation'] [role='row'] :is(h2, h3, h4, h5, h6)";
 
 const rowFor = (link: Element) => link.closest("[role='row']") ?? link;
 
+// The photo viewer's aspect-ratio box (MWV2MediaViewerAspectRatioContainer,
+// live probe 2026-12-03). The viewer is no role=dialog and its classes are
+// hashed; this inline variable is the one handle that names it.
+const VIEWER_PHOTO_BOX = '[aria-hidden="true"][style*="--x-aspectRatio"]';
+
 const messenger: Recipe = {
   id: 'messenger',
   intervalMs: 2000,
@@ -43,6 +48,18 @@ const messenger: Recipe = {
     * { --header-height: 0px !important; }
     html:has(a[href*='/t/']), body:has(a[href*='/t/']) { overflow: hidden !important; }
   `,
+  // facebook's viewer has no zoom (MWV2MediaViewer: Download, Forward, Close).
+  // The host is the media row, the photo's first clipping ancestor: every box
+  // below it lets a zoomed photo overflow.
+  zoomableImage(img) {
+    const win = img.ownerDocument.defaultView;
+    if (!win || !img.closest(VIEWER_PHOTO_BOX) || win.getComputedStyle(img).objectFit !== 'contain')
+      return null;
+    for (let n = img.parentElement; n; n = n.parentElement) {
+      if (win.getComputedStyle(n).overflowX === 'hidden') return n;
+    }
+    return null;
+  },
   // chat rows must be VISIBLE, not just present — facebook server-renders
   // them behind its boot splash, and revealing there flashes the big logo
   ready(doc) {

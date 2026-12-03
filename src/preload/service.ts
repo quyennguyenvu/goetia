@@ -4,6 +4,7 @@ import { serviceById } from '../shared/services';
 import type { ServiceId } from '../shared/types';
 import { installBlankOpenShim } from './lib/blank-open-shim';
 import { openConversationInPage } from './lib/conversation-open';
+import { attachZoom } from './lib/image-zoom';
 import { installNotificationShim } from './lib/notification-shim';
 import { offChatLinkUrl } from './lib/off-chat-link';
 import { installVisibilitySpoof } from './lib/visibility-spoof';
@@ -154,6 +155,18 @@ if (!inSubcontext) {
         'loadstart',
         (e) => {
           if (e.target instanceof HTMLVideoElement) recipe.onVideo?.(e.target);
+        },
+        true,
+      );
+    }
+    if (recipe.zoomableImage) {
+      // load does not bubble: capture
+      document.addEventListener(
+        'load',
+        (e) => {
+          if (!(e.target instanceof HTMLImageElement)) return;
+          const host = recipe.zoomableImage?.(e.target);
+          if (host) attachZoom(e.target, host);
         },
         true,
       );

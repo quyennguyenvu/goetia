@@ -16,6 +16,10 @@ export interface Recipe {
   /** A video began to load: for a site that asks the browser to leave a
    *  control off its player. Cheap and synchronous. */
   onVideo?(video: HTMLVideoElement): void;
+  /** A photo just loaded: the element its zoom pill lives in — the photo's
+   *  clipping ancestor — or null when `img` is not a viewer photo. For a site
+   *  whose viewer cannot zoom. Cheap and synchronous. */
+  zoomableImage?(img: HTMLImageElement): HTMLElement | null;
   /** Prefixes of `pathname + hash` that count as "in chat", for sites that are
    *  more than chat (facebook, tiktok, teams). Once a document has been on a
    *  chat path, SPA routing off all of them — a profile link, a feed CTA — makes
