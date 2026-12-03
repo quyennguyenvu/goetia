@@ -140,6 +140,8 @@ export class ServiceViewManager {
   private lastExternalAt = new Map<ServiceId, number>();
   /** last rect actually applied; every view and the overlay share it */
   private lastBounds: ViewBounds | null = null;
+  /** the view whose page is in HTML fullscreen, laid out over the rail */
+  private fullscreenId: ServiceId | null = null;
   /** when a conversation open was last asked of each view — a full load right
    *  after one is that request's fallback, not a wake */
   private mainLoads = new MainLoads();
@@ -170,6 +172,21 @@ export class ServiceViewManager {
     },
   ) {
     win.on('resize', () => this.scheduleLayout());
+    win.on('leave-full-screen', () => this.resyncActive());
+  }
+
+  /** Tell the page on screen that fullscreen is over. An exit asked for while
+   *  the window is still animating in is queued, Electron reports the page as
+   *  fullscreen for the whole of that queued transition and syncs nothing when
+   *  it ends (v43.3.0, `IsFullscreenForTabOrPending`) — the page stays laid
+   *  out fullscreen inside its normal rect. A resize is the only sync main can
+   *  ask for; a hidden page gets one when it is shown. */
+  private resyncActive(): void {
+    const view = this.activeId ? this.views.get(this.activeId) : undefined;
+    if (!view || view.webContents.isDestroyed()) return;
+    const b = view.getBounds();
+    view.setBounds({ ...b, height: b.height - 1 });
+    view.setBounds(b);
   }
 
   /** Coalesce a burst of resize events into a single layout pass. */
@@ -252,6 +269,41 @@ export class ServiceViewManager {
     return null;
   }
 
+  /** Is this page in front of the user? The active view while it is shown, or
+   *  a window of its own that is. A keep-alive flash is neither: its click
+   *  hands a hidden page the gesture a fullscreen request needs. */
+  private onScreen(wc: WebContents | null): boolean {
+    if (!wc || wc.isDestroyed()) return false;
+    const inFront = (w: BrowserWindow | null) => !!w && w.isVisible() && !w.isMinimized();
+    const id = this.serviceIdForWebContentsId(wc.id);
+    if (!id) return inFront(BrowserWindow.fromWebContents(wc));
+    return id === this.activeId && !!this.views.get(id)?.getVisible() && inFront(this.win);
+  }
+
+  /** A page in HTML fullscreen owns the whole content rect, rail included. */
+  private setFullscreen(id: ServiceId, on: boolean): void {
+    if (on) this.fullscreenId = id;
+    else if (this.fullscreenId === id) this.fullscreenId = null;
+    else return;
+    this.lastBounds = null; // same window size, another rect for this view
+    this.layout();
+  }
+
+  /** Take a page out of fullscreen before it is hidden or closed: left in it,
+   *  a hidden page keeps the window fullscreen and a closed one strands it
+   *  there. Escape, because Chromium takes it before the page can, and it
+   *  leaves a window the user had made fullscreen themselves as it was. */
+  private endFullscreen(id: ServiceId | null): void {
+    if (!id || this.fullscreenId !== id) return;
+    const wc = this.views.get(id)?.webContents;
+    if (wc && !wc.isDestroyed()) {
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    }
+    // a page that could not be asked (its renderer is gone) still gives the rail back
+    this.setFullscreen(id, false);
+  }
+
   private configureSession(id: ServiceId) {
     const ses = session.fromPartition(`persist:${id}`);
     const serviceUrl = serviceById(id).url;
@@ -262,24 +314,26 @@ export class ServiceViewManager {
     // attach() is idempotent: a hibernated service re-creates its view and
     // reaches here again on the same persistent session
     this.downloads.attach(id, ses);
-    ses.setPermissionRequestHandler((_wc, permission, cb, details) => {
+    ses.setPermissionRequestHandler((wc, permission, cb, details) => {
       const ok = permissionAllowed({
         permission,
         requestingUrl: details.requestingUrl ?? '',
         serviceUrl,
         callOrigins: CALL_ORIGINS[id],
+        onScreen: permission === 'fullscreen' && this.onScreen(wc),
       });
       debugCalls(
         `permission "${permission}" from "${details.requestingUrl ?? ''}" on ${id}: ${ok ? 'grant' : 'DENY'}`,
       );
       cb(ok);
     });
-    ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
+    ses.setPermissionCheckHandler((wc, permission, requestingOrigin) =>
       permissionAllowed({
         permission,
         requestingUrl: requestingOrigin,
         serviceUrl,
         callOrigins: CALL_ORIGINS[id],
+        onScreen: permission === 'fullscreen' && this.onScreen(wc),
       }),
     );
     ses.setDisplayMediaRequestHandler(
@@ -520,6 +574,8 @@ export class ServiceViewManager {
       this.hooks.note('view', withPage(`${id} page unresponsive`, wc.getURL()), id),
     );
     wc.on('responsive', () => this.hooks.note('view', `${id} page responsive again`, id));
+    wc.on('enter-html-full-screen', () => this.setFullscreen(id, true));
+    wc.on('leave-html-full-screen', () => this.setFullscreen(id, false));
     wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
       if (isMainFrame) this.unwatchMainRequest(id);
       if (isMainFrame && code !== -3) {
@@ -895,6 +951,7 @@ export class ServiceViewManager {
    *  surface (settings, switcher, home) is never buried by it. */
   activate(id: ServiceId, { show = true, kind }: { show?: boolean; kind?: LoadKind } = {}): void {
     const view = this.views.get(id) ?? this.create(id, kind);
+    if (this.fullscreenId !== id || !show) this.endFullscreen(this.fullscreenId);
     for (const [otherId, v] of this.views) {
       if (otherId !== id) v.setVisible(false);
     }
@@ -912,6 +969,7 @@ export class ServiceViewManager {
 
   hideActive(): void {
     if (!this.activeId) return;
+    this.endFullscreen(this.activeId);
     this.views.get(this.activeId)?.setVisible(false);
   }
 
@@ -936,6 +994,7 @@ export class ServiceViewManager {
       clearTimeout(t);
       this.clickHideTimers.delete(id);
     }
+    this.endFullscreen(id);
     this.win.contentView.removeChildView(view);
     this.lastRefreshAt.delete(id);
     this.mainLoads.forget(id);
@@ -1149,7 +1208,9 @@ export class ServiceViewManager {
     // skipping here can never leave one unsized
     if (sameBounds(this.lastBounds, bounds)) return;
     this.lastBounds = bounds;
-    for (const view of this.views.values()) view.setBounds(bounds);
+    for (const [id, view] of this.views) {
+      view.setBounds(id === this.fullscreenId ? { x: 0, y: 0, width: w, height: h } : bounds);
+    }
     this.overlay?.setBounds(bounds);
   }
 }

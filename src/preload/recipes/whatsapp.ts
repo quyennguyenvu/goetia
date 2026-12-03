@@ -157,11 +157,117 @@ export async function openWhatsAppConversation(
   return found === true;
 }
 
+const FLOATER = '[data-testid="move_resize_component"]';
+const LENT = 'data-goetia-controls';
+
+/** WhatsApp draws fullscreen controls for its media viewer only. The floating
+ *  player's sit beside the wrapper it sends fullscreen, not inside it
+ *  (WAWebPipSharedVideoPlayer, 2026-12-01 build), so its video filled the
+ *  screen with nothing to pause it. The video goes fullscreen alone instead,
+ *  as a browser sends one: the wrapper would bring along the surface that
+ *  lies over the video (WAWebVideoPlayerSurface) and takes every click. */
+export function floatingVideo(el: Element): Element | null {
+  return el.closest(FLOATER) ? el.querySelector('video') : null;
+}
+
+/** The one button that plays, pauses or replays, first in the floating
+ *  window's control row. */
+const TOGGLE =
+  ':scope > div:not(:has(video)) > div:has([data-testid="progressbar"]) > div:first-child :is(button, [role="button"])';
+let scripted = false;
+
+/** WhatsApp's player starts a paused video again unless the pause is on its
+ *  record as the user's (the wa_web autoplay rules, 2026-12-01 build), and one
+ *  made with the browser's controls reaches it with no reason at all. So a
+ *  pause no script asked for is pressed on WhatsApp's own button too — the
+ *  pause is the only sign: the browser keeps a click on its control bar from
+ *  the page. Capture: the button pauses only until the player hears this
+ *  event — after it, it plays. */
+function ownPause(e: Event): void {
+  const video = e.target as HTMLVideoElement;
+  const own = scripted;
+  scripted = false;
+  // ended: the button would replay. Playing again: the seek bar's pause, over already
+  if (own || video.ended || !video.paused) return;
+  video.closest(FLOATER)?.querySelector<HTMLElement>(TOGGLE)?.click();
+}
+
+function watchPause(video: HTMLVideoElement, on: boolean): void {
+  if (on) {
+    scripted = false;
+    video.pause = function () {
+      if (!this.paused) scripted = true;
+      HTMLMediaElement.prototype.pause.call(this);
+    };
+    video.addEventListener('pause', ownPause, true);
+  } else {
+    delete (video as Partial<HTMLVideoElement>).pause;
+    video.removeEventListener('pause', ownPause, true);
+  }
+}
+
+/** The browser's own controls for that video until fullscreen ends — without
+ *  Download or its picture-in-picture window. */
+export function lendFullscreenControls(doc: Document): void {
+  const el = doc.fullscreenElement;
+  const video = el instanceof HTMLVideoElement && el.closest(FLOATER) ? el : null;
+  for (const lent of doc.querySelectorAll<HTMLVideoElement>(`video[${LENT}]`)) {
+    if (lent === video) continue;
+    for (const a of ['controls', 'controlslist', 'disablepictureinpicture', LENT]) {
+      lent.removeAttribute(a);
+    }
+    watchPause(lent, false);
+  }
+  if (!video || video.hasAttribute('controls')) return;
+  video.setAttribute('controls', '');
+  video.setAttribute('controlslist', 'nodownload noremoteplayback');
+  video.setAttribute('disablepictureinpicture', '');
+  video.setAttribute(LENT, '');
+  watchPause(video, true);
+}
+
 const whatsapp: Recipe = {
   id: 'whatsapp',
   intervalMs: 2000,
   conversation: whatsAppConversation,
   openConversation: openWhatsAppConversation,
+  fullscreenTarget: floatingVideo,
+  onFullscreenChange: lendFullscreenControls,
+  // WhatsApp's own floating video player, repaired — not chrome, nothing is
+  // hidden. It is as wide as its video (186px for a portrait one) while its
+  // control row needs 236px, so Full screen hangs off the edge; and its 40px
+  // Close sits in a header that shows 28px, the rest painted under the video
+  // (WAWebMoveResizeComponent / WAWebPipVideoControls, 2026-12-01 build).
+  // The buttons are scaled to the panel they are in, Close to the header, and
+  // the seek bar — squeezed to nothing between them — gets the line above
+  // (user decision, 2026-12-02). Only the test ids written out in WhatsApp's
+  // markup exist live: its buttons and icons take theirs as a prop that
+  // renders nothing, so Close is "the button in the first panel, which holds
+  // neither video nor controls".
+  css: `
+    [data-testid="move_resize_component"] > div:first-child:not(:has(video, [data-testid="progressbar"])) :is(button, [role="button"]) {
+      top: 0 !important;
+      inset-inline-end: 3px !important;
+      zoom: 0.7 !important;
+    }
+    [data-testid="move_resize_component"] > div:not(:has(video)):has([data-testid="progressbar"]) {
+      container-type: inline-size !important;
+    }
+    [data-testid="move_resize_component"] > div:not(:has(video)) > div:has([data-testid="progressbar"]) {
+      flex-wrap: wrap !important;
+    }
+    [data-testid="move_resize_component"] > div:not(:has(video)) > div:has([data-testid="progressbar"]) > div:has([data-testid="progressbar"]) {
+      order: -1 !important;
+      flex: 1 1 100% !important;
+      min-height: 20px !important;
+    }
+    [data-testid="move_resize_component"] > div:not(:has(video)) > div:has([data-testid="progressbar"]) > div:not(:has([data-testid="progressbar"])) {
+      zoom: min(1, calc(100cqw / 194px)) !important;
+    }
+    [data-testid="move_resize_component"] > div:not(:has(video)) > div:has([data-testid="progressbar"]) > div:first-child {
+      margin-inline-end: auto !important;
+    }
+  `,
   // #pane-side (chat-list pane) mounts only after the logo+progress boot
   // screen finishes
   ready(doc) {

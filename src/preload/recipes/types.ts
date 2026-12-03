@@ -6,6 +6,16 @@ export interface Recipe {
   intervalMs: number;
   /** Injected into the page on load — cosmetic fixes (hide site chrome, etc). */
   css?: string;
+  /** The element to send fullscreen in place of `el`, the one the page asked
+   *  for: for a site whose own choice leaves its controls behind. Null leaves
+   *  the page's choice alone. Cheap and synchronous. */
+  fullscreenTarget?(el: Element): Element | null;
+  /** The page's fullscreen element changed: for a site whose own fullscreen
+   *  leaves something out. Cheap and synchronous. */
+  onFullscreenChange?(doc: Document): void;
+  /** A video began to load: for a site that asks the browser to leave a
+   *  control off its player. Cheap and synchronous. */
+  onVideo?(video: HTMLVideoElement): void;
   /** Prefixes of `pathname + hash` that count as "in chat", for sites that are
    *  more than chat (facebook, tiktok, teams). Once a document has been on a
    *  chat path, SPA routing off all of them — a profile link, a feed CTA — makes

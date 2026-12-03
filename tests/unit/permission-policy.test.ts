@@ -81,4 +81,69 @@ describe('permissionAllowed', () => {
       permissionAllowed({ permission: 'display-capture', requestingUrl: svc, serviceUrl: svc }),
     ).toBe(true);
   });
+
+  it('grants fullscreen to a page on screen, on the service origin', () => {
+    expect(
+      permissionAllowed({
+        permission: 'fullscreen',
+        requestingUrl: 'https://www.facebook.com/messages/t/1',
+        serviceUrl: svc,
+        onScreen: true,
+      }),
+    ).toBe(true);
+  });
+
+  it('grants fullscreen on a declared call origin: a personal Teams lives on one', () => {
+    expect(
+      permissionAllowed({
+        permission: 'fullscreen',
+        requestingUrl: 'https://teams.live.com/v2/',
+        serviceUrl: 'https://teams.microsoft.com/v2/',
+        callOrigins: ['https://teams.live.com'],
+        onScreen: true,
+      }),
+    ).toBe(true);
+  });
+
+  it('refuses fullscreen to an embedded player on another origin', () => {
+    expect(
+      permissionAllowed({
+        permission: 'fullscreen',
+        requestingUrl: 'https://www.youtube.com/embed/x',
+        serviceUrl: svc,
+        onScreen: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('refuses fullscreen to a page that is not on screen, even on the service origin', () => {
+    expect(
+      permissionAllowed({
+        permission: 'fullscreen',
+        requestingUrl: svc,
+        serviceUrl: svc,
+        onScreen: false,
+      }),
+    ).toBe(false);
+    expect(
+      permissionAllowed({ permission: 'fullscreen', requestingUrl: svc, serviceUrl: svc }),
+    ).toBe(false);
+  });
+
+  it('refuses fullscreen to the hidden call guest, which main sees as about:blank', () => {
+    expect(
+      permissionAllowed({
+        permission: 'fullscreen',
+        requestingUrl: 'about:blank',
+        serviceUrl: svc,
+        onScreen: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('asks nothing about the screen for the other permissions', () => {
+    expect(
+      permissionAllowed({ permission: 'notifications', requestingUrl: svc, serviceUrl: svc }),
+    ).toBe(true);
+  });
 });

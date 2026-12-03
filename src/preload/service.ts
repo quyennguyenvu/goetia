@@ -46,6 +46,15 @@ if (!inSubcontext) {
     },
   });
 
+  // Recipe.fullscreenTarget: the page still asks and main still decides the
+  // request — only which of the page's own elements fills the screen changes
+  if (recipe?.fullscreenTarget) {
+    const request = Element.prototype.requestFullscreen;
+    Element.prototype.requestFullscreen = function (options) {
+      return request.call(recipe.fullscreenTarget?.(this) ?? this, options);
+    };
+  }
+
   // --- Notification interception -----------------------------------------
   // Runs before page scripts (unisolated preload), so the page only ever sees
   // the shim. Notifications surface as native OS notifications via main.
@@ -135,6 +144,19 @@ if (!inSubcontext) {
       const style = document.createElement('style');
       style.textContent = recipe.css;
       (document.head ?? document.documentElement).appendChild(style);
+    }
+    if (recipe.onFullscreenChange) {
+      document.addEventListener('fullscreenchange', () => recipe.onFullscreenChange?.(document));
+    }
+    if (recipe.onVideo) {
+      // loadstart does not bubble: capture
+      document.addEventListener(
+        'loadstart',
+        (e) => {
+          if (e.target instanceof HTMLVideoElement) recipe.onVideo?.(e.target);
+        },
+        true,
+      );
     }
     startRecipe(
       recipe,

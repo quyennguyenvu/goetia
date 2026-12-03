@@ -51,9 +51,25 @@ export function openZaloConversation(
   return false;
 }
 
+/** Zalo's viewer plays a video with the browser's controls and takes the
+ *  fullscreen button off twice: `controlsList` on the video and a rule in its
+ *  stylesheet (2026-11-27 build). Its newer player has one of its own, behind
+ *  a switch that is off (`video_player_v2`). The button comes back
+ *  (2026-12-02, user decision); Download, speed, cast and picture-in-picture
+ *  stay off as Zalo asked. */
+export function allowFullscreen(video: HTMLVideoElement): void {
+  // Chromium's own property, not in TypeScript's DOM types
+  const { controlsList } = video as HTMLVideoElement & { controlsList: DOMTokenList };
+  if (controlsList.contains('nofullscreen')) controlsList.remove('nofullscreen');
+}
+
 const zalo: Recipe = {
   id: 'zalo',
   intervalMs: 2000,
+  onVideo: allowFullscreen,
+  // An id's weight outranks Zalo's rule without !important, which would also
+  // beat the browser's own inline hide of a button its bar has no room for.
+  css: 'video:not(#goetia)::-webkit-media-controls-fullscreen-button { display: revert; }',
   conversation: zaloConversation,
   openConversation: openZaloConversation,
   // the message tab exists once zalo's UI is mounted (badge or not)

@@ -167,3 +167,42 @@ test('a dock activation after a call shows the shell, never the hidden call gues
 
   await app.close();
 });
+
+test('a hidden call guest that asks for fullscreen stays hidden', async () => {
+  const app = await launch(makeProfile());
+  await waitForService(app);
+
+  await app.evaluate(({ webContents }, js) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith('https://'));
+    if (!wc) throw new Error('no service view');
+    return wc.executeJavaScript(js);
+  }, OPEN_GUEST);
+  const guest = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find(
+        (b) => !b.webContents.getURL().startsWith('file://'),
+      );
+      return w ? { visible: w.isVisible(), fullscreen: w.isFullScreen() } : null;
+    });
+  await expect.poll(guest).toEqual({ visible: false, fullscreen: false });
+
+  // the guest's own request, with the click its opener can delegate to it.
+  // Granted, the guest would be a blank window over the whole screen.
+  const answer = await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find(
+      (b) => !b.webContents.getURL().startsWith('file://'),
+    );
+    if (!w) throw new Error('no guest');
+    return w.webContents.executeJavaScript(
+      `Promise.race([
+        document.documentElement.requestFullscreen().then(() => 'entered', (e) => 'rejected: ' + e.message),
+        new Promise((r) => setTimeout(() => r('dropped'), 2000)),
+      ])`,
+      true,
+    );
+  });
+  expect(answer).toBe('dropped');
+  expect(await guest()).toEqual({ visible: false, fullscreen: false });
+
+  await app.close();
+});
