@@ -39,6 +39,8 @@ const DEMO_PINS = [
     conversation: '#release',
     href: 'https://app.slack.com/client/T000/C000',
     at: AUG(28),
+    // already past, so the row reads "due 29 Aug" on every run
+    remindAt: AUG(29),
   },
   {
     id: 2,
@@ -111,6 +113,22 @@ const DEMO_PASSKEYS = [
   },
 ];
 
+/** Seeded recents.json for the switcher shot — fictional. Offsets from the
+ *  capture time, so the "2 h" / "1 d" labels are the same every run. Each
+ *  label holds an "s", so the switcher's "s" filter keeps them all. */
+const HOUR = 3_600_000;
+const DEMO_RECENTS = [
+  ['slack', '#release', 2],
+  ['whatsapp', 'Minh Anh & Sơn', 5],
+  ['discord', '#sessions', 26],
+].map(([serviceId, label, hours], i) => ({
+  id: i + 1,
+  serviceId,
+  label,
+  url: '',
+  at: Date.now() - hours * HOUR,
+}));
+
 const SURFACES = [
   // a mixed live set so both Home sections carry tiles; the capture then
   // stages one summon and one banishment across them
@@ -121,7 +139,7 @@ const SURFACES = [
     enabled: NINE_UP,
     muted: ['whatsapp'],
   },
-  { stem: 'quick-switcher', surface: 'switcher', enabled: NINE_UP },
+  { stem: 'quick-switcher', surface: 'switcher', enabled: NINE_UP, recents: DEMO_RECENTS },
   { stem: 'settings', surface: 'settings', enabled: ['zalo', 'telegram', 'whatsapp'] },
   // discord stays unbound so its pin shows the dimmed banished state
   { stem: 'pins', surface: 'pins', enabled: ['slack', 'whatsapp', 'zalo'], pins: DEMO_PINS },

@@ -106,13 +106,18 @@ const SURFACES = {
 
   async switcher({ win }) {
     await win.locator('[data-testid="rail"]').waitFor();
+    // a row under the pointer takes the cursor on mouseenter; park it on the
+    // rail so the highlight stays on the first row
+    await win.mouse.move(4, 4);
     // same channel the ⌘K accelerator sends; menu accelerators do not reach
     // the page from Playwright's keyboard
     await win.evaluate(() => window.goetia.send('switcher:setOpen', { open: true }));
     const switcher = win.locator('[data-testid="switcher"]');
     await switcher.waitFor();
     // 's' matches six of the nine, and ranks Shopee and Slack above them —
-    // enough to show the filter both narrowing and scoring
+    // enough to show the filter both narrowing and scoring; the seeded
+    // recents all match it too
+    await switcher.getByText('#release').waitFor();
     await switcher.locator('input').fill('s');
     await win.waitForTimeout(150);
     return (path) => switcher.screenshot({ path, scale: SCALE });
@@ -140,7 +145,7 @@ const SURFACES = {
     // same crop as the settings shot: the card's lower half is empty
     const card = win.locator('[data-testid="settings"] > div');
     const box = await card.boundingBox();
-    const lastNav = await win.locator('[data-testid="settings-nav-updates"]').boundingBox();
+    const lastNav = await win.locator('[data-testid="settings-nav-diagnostics"]').boundingBox();
     const clip = {
       x: box.x,
       y: box.y,
@@ -162,7 +167,7 @@ const SURFACES = {
     // the card is a fixed 540px tall and its lower half is empty; crop just
     // below the last nav item, which sits deeper than the settings rows
     const box = await card.boundingBox();
-    const lastNav = await win.locator('[data-testid="settings-nav-updates"]').boundingBox();
+    const lastNav = await win.locator('[data-testid="settings-nav-diagnostics"]').boundingBox();
     const clip = {
       x: box.x,
       y: box.y,
@@ -194,6 +199,8 @@ async function capture(shot) {
   if (shot.pins) writeFileSync(join(profile, 'pins.json'), JSON.stringify({ pins: shot.pins }));
   if (shot.passkeys)
     writeFileSync(join(profile, 'passkeys.json'), JSON.stringify({ credentials: shot.passkeys }));
+  if (shot.recents)
+    writeFileSync(join(profile, 'recents.json'), JSON.stringify({ recents: shot.recents }));
 
   const app = await electron.launch({
     args: ['out/main/index.js', '--goetia-e2e', `--goetia-user-data=${profile}`],
