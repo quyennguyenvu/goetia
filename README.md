@@ -101,6 +101,26 @@ Every passkey Goetia has made on this device, one row each — signing in become
   </picture>
 </p>
 
+Notifications follow a schedule: quiet hours pause banners and page sounds on the nights you pick, while badges keep counting:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="media/notifications-dark.png">
+    <img src="media/notifications-light.png" width="720"
+      alt="Settings → Notifications: mute all, the notification sound, and quiet hours from 22:00 to 07:00 on weekdays">
+  </picture>
+</p>
+
+With a passcode set, Goetia opens behind it, or Touch ID, at launch and whenever you press ⌘/Ctrl+⇧+L:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="media/lock-dark.png">
+    <img src="media/lock-light.png" width="360"
+      alt="The lock screen: Goetia is locked, with a passcode field and an Unlock button">
+  </picture>
+</p>
+
 A service waking up gets Goetia's own loading screen, not a white flash:
 
 <p align="center">
